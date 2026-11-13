@@ -101,5 +101,5 @@ In every other world, both ops succeed and change nothing. The values are stored
 
 The forest changes as robots move, so ground truth is only valid for the tiles that exist when you query it.
 
-- **Terrain height.** [`get_surface_height`](./world-queries.md#get_surface_height) traces collision, so it finds the generated ground.
-- **World mesh.** [`get_world_mesh`](./world-queries.md#get_world_mesh) exports static meshes and landscapes only. The generated terrain is a procedural mesh, so it is **not** in the export.
+- **Terrain height.** [`get_surface_height`](./world-queries.md#surface-height) traces collision, so it finds the generated ground.
+- **World mesh.** [`get_world_mesh`](./world-queries.md#world-mesh) exports static meshes and landscapes only. The generated terrain is a procedural mesh, so it is **not** in the export.

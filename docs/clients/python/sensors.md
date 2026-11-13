@@ -71,7 +71,7 @@ RGBA (H, W, 4) with `keep_alpha=True`, or (H, W) for mono formats.
 ### Segmentation
 
 The instance camera encodes a 24-bit instance id in R, G and B and the class id in A;
-`instance_segmentation` and `panoptic` unpack it (instance id = R + (G << 8) + (B << 16), 0 is background). The
+`instance_segmentation` and `panoptic` unpack it (instance id = `R + (G << 8) + (B << 16)`, 0 is background). The
 id-to-actor map is snapshotted with the last instance frame:
 
 ```python

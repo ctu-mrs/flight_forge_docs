@@ -166,7 +166,7 @@ Expected<RangefinderReading> GetRangefinderData(int sensor_id = -1);
 | `GetRgbCameraData`, `GetFisheyeCameraData`, `GetRgbSegCameraData` | `Image`: JPEG by default; with `Compression::NONE`, packed rows in `format` (colour frames arrive `BGRA8` or `BGR8`). |
 | `GetStereoCameraData` | `StereoImage{stamp, left, right}`. |
 | `GetDepthCameraData` | `DepthImage{stamp, width, height, mm}`, `uint16` millimetres; 0 invalid or too close, 65535 clamped. |
-| `GetInstanceSegData` | `Image` of format RGBA8; decode it first when `compression` is not `NONE`. Instance id = R + (G << 8) + (B << 16), 0 background; A is the class id. |
+| `GetInstanceSegData` | `Image` of format RGBA8; decode it first when `compression` is not `NONE`. Instance id = `R + (G << 8) + (B << 16)`, 0 background; A is the class id. |
 | `GetInstanceSegMap` | `wire::InstanceSegEntryT{id, actor, class_id}`, snapshotted with the last instance frame. |
 | `GetEventCameraData` | `CameraEvents`, the events since the previous call. |
 | `GetLidarScan` | `LidarScan`; `with_intensity` fills `intensity`, `with_labels` fills `class_id` and `instance_id`. |
