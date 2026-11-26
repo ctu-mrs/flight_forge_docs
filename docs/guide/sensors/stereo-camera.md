@@ -10,7 +10,7 @@ The stereo camera (`SensorType.STEREO_CAMERA`, id 5) is two pinhole cameras rend
 
 ![Left and right images of a stereo pair, slightly offset horizontally.](/img/shots/stereo-pair.jpg)
 
-*Stereo camera pair in erding_airbase at 15:30, HIGH quality, 960x540 per eye, 90 degree field of view, eyes at y = +0.06 m and y = -0.06 m (0.12 m baseline).*
+*Stereo camera pair over the lake in dead_spruce_forest at 17:15, HIGH quality, 960x540 per eye, 90 degree field of view, eyes at y = +0.06 m and y = -0.06 m (0.12 m baseline).*
 
 :::warning A new stereo camera has a baseline of 0
 Both eyes of a freshly created stereo camera sit at the same default mount, (0.25, 0, 0) m. Set `mount_left` and `mount_right` before using it, or add it through a [device](./devices.md) such as `realsense_d435i`, which places the eyes for you.

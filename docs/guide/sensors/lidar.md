@@ -10,7 +10,7 @@ The lidar (`SensorType.LIDAR`, id 1) is a ray-cast sensor with two modes selecte
 
 ![Perspective view of a lidar point cloud coloured by height on a dark background.](/img/shots/lidar-persp.png)
 
-*Raster lidar scan in erding_airbase at 15:30, 2048x128 rays, range 80 m, vertical field of view from -40 to +30 degrees, CPU backend, oblique 3D render cropped to the points and coloured by height.*
+*Raster lidar scan of the spruce trunks at the lake shore in dead_spruce_forest at 17:15, 2048x128 rays, range 80 m, vertical field of view -40 to +30 degrees, CPU backend, oblique 3D render coloured by height; the open lake gives no returns.*
 
 - **Raster** (default): a spinning-lidar style grid of `vertical_rays` × `horizontal_rays` beams traced in one go, returned as an organised scan with `rows` and `cols`.
 - **Livox**: the non-repetitive rosette pattern of a Livox sensor, replayed along simulated time, returned as an unorganised point cloud. The id 3 of old clients (`LIDAR_LIVOX`) no longer exists; Livox is this sensor with `livox = true`.
@@ -80,7 +80,7 @@ Request `GetLidarScanRequest` with `with_intensity` and `with_labels` flags; eac
 
 ![Top-down view of the same lidar scan showing concentric scan rings.](/img/shots/lidar-top.png)
 
-*Top-down render of the same 2048x128, 80 m raster lidar scan in erding_airbase, coloured by height.*
+*Top-down render of the same 2048x128, 80 m raster lidar scan in dead_spruce_forest, coloured by height.*
 
 | Field | Meaning |
 |---|---|

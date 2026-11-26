@@ -38,7 +38,7 @@ How the `lights` fallback works:
 
 ![The same view in sunny, cloudy, foggy and sand storm weather.](/img/shots/weather-strip.jpg)
 
-*The same RGB pose in erding_airbase at 14:00, HIGH quality, 1280x720, 90 degrees, after set_weather SUNNY, CLOUDY, FOGGY and SAND_DUST_STORM.*
+*Unchanged from erding_airbase: the same RGB pose at 14:00, HIGH quality, 1280x720, 90 degrees, after set_weather SUNNY, CLOUDY, FOGGY and SAND_DUST_STORM (dead_spruce_forest has no weather system).*
 
 | `Weather` | Value | Preset |
 |---|---|---|
@@ -62,7 +62,7 @@ Animated weather effects such as rain and lightning run on simulated time. They 
 
 ![The same view at dawn, noon, dusk and night.](/img/shots/daytime-strip.jpg)
 
-*The same RGB pose in erding_airbase (sunny, HIGH quality, 1280x720, 90 degrees, ALL_FRAMES capture) after set_daytime at 06:15, 12:00, 17:50 and 23:00.*
+*The same RGB pose in dead_spruce_forest (HIGH quality, 1280x720, 90 degrees, ALL_FRAMES capture) after set_daytime at 06:30, 09:30, 12:00 and 17:15; the world is lit by its own lights and is black at night, so no night frame.*
 
 The optional `animate` flag controls the sky's own day cycle:
 

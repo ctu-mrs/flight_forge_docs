@@ -10,7 +10,7 @@ The RGB camera (`SensorType.RGB_CAMERA`, id 0) renders the scene through an Unre
 
 ![Frame from the RGB camera of a hovering UAV over an airfield.](/img/shots/rgb-camera.jpg)
 
-*RGB camera frame in erding_airbase at 15:30, HIGH quality, 1280x720, 90 degree field of view, mounted at (0.25, 0, 0) on an x500 hovering at 8 m.*
+*RGB camera frame over the lake in dead_spruce_forest at 17:15, HIGH quality, 1280x720, 90 degree field of view, mounted at (0.25, 0, 0) on an x500 hovering at 12 m.*
 
 ## Configuration: `RgbCameraConfig`
 

@@ -14,7 +14,7 @@ Every simulation tick while the camera is streaming, the simulator renders the s
 
 ![An RGB frame next to the event frame produced by a small camera rotation.](/img/shots/event-camera.jpg)
 
-*Event camera in erding_airbase at 16:00, 1280x720, 90 degrees, lockstep with a 1 ms fixed timestep, yaw rotated 0.0005 rad per step for 6 steps, leak, shot noise and hot pixels set to 0, positive events orange and negative blue on black.*
+*Event camera in dead_spruce_forest at 17:15, 1280x720, 90 degrees, lockstep with a 1 ms fixed timestep, yaw rotated 0.0005 rad per step for 3 steps, leak, shot noise and hot pixels set to 0 (the reader reported dropped events), positive events orange and negative blue on black, next to the RGB frame.*
 
 1. **Log intensity.** `I` is the Rec. 709 luma of the radiance and `L = ln(I + 0.001)`.
 2. **Photoreceptor low-pass.** `L` passes through two cascaded first-order filters with cutoff `cutoff_hz · lerp(0.05, 1, clamp(I, 0, 1))`: dim pixels respond up to 20 times slower than bright ones. `cutoff_hz = 0` disables the filter.

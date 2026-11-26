@@ -10,7 +10,7 @@ The fisheye camera (`SensorType.FISHEYE_CAMERA`, id 7) produces wide-angle image
 
 ![Circular 180 degree fisheye image with the airframe arms visible at the top.](/img/shots/fisheye.jpg)
 
-*Fisheye camera frame in erding_airbase at 15:30, HIGH quality, 720x720, 180 degree field of view, mounted at (0.25, 0, 0).*
+*Fisheye camera frame in dead_spruce_forest at 17:15, HIGH quality, 720x720, 180 degree field of view, mounted at (0.25, 0, 0).*
 
 ## Lens models
 

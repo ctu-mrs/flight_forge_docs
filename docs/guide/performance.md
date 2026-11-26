@@ -7,7 +7,7 @@ FlightForge renders every camera as a full scene render on the GPU and traces li
 
 ![The same RGB frame at five graphics quality levels, from low to cinematic.](/img/shots/quality-levels.jpg)
 
-*The same 1280x720, 90 degree RGB frame in erding_airbase at 15:00, ON_DEMAND capture, after set_graphics_settings LOW, MEDIUM, HIGH, EPIC and CINEMATIC.*
+*The same 1280x720, 90 degree RGB frame in dead_spruce_forest at 17:15, ON_DEMAND capture, after set_graphics_settings LOW, MEDIUM, HIGH, EPIC and CINEMATIC.*
 
 :::note About the numbers
 Unless stated otherwise, numbers were measured on a packaged build of API 1.x on Linux with an NVIDIA Quadro RTX 5000 (Turing, 16 GB), an 8-core Intel i7-10700 and 62 GB of RAM, rendering off screen with a 1280x720 main viewport, while the same GPU also drove a desktop. Treat absolute values as indicative; the ratios between settings carry over to other machines.

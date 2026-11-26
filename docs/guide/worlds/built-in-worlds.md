@@ -10,7 +10,7 @@ A FlightForge world is an ordinary Unreal level. You load one with the `switch_w
 
 ![Six built-in worlds: desert oasis, airbase, sea cliffs, canyon, forest and open-pit mine.](/img/shots/gallery-worlds.jpg)
 
-*Six built-in worlds (DesertOasis, erding_airbase, EtretatCliffs, GrandCanyon, infinite_forest, kayenta_mine) at 17:00 and CINEMATIC quality, each from a 1280x720, 70 degree RGB camera on a second x500 beside a hovering x500.*
+*Six built-in worlds (DesertOasis, erding_airbase, EtretatCliffs, dead_spruce_forest, infinite_forest, kayenta_mine) at CINEMATIC quality, each from a 1280x720 or 1600x900 RGB camera on a second x500 near a hovering x500; dead_spruce_forest is the lake shot at 17:15.*
 
 ## Switching worlds
 

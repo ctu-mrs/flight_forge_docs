@@ -10,7 +10,7 @@ Sensors are attached to a [robot](../concepts/robots.md) and read over the wire 
 
 ![RGB, depth, instance segmentation, fisheye, stereo and lidar views of the same scene.](/img/shots/sensors-overview.jpg)
 
-*One x500 pose in erding_airbase at 15:30 (60, 60, 8 m, yaw 3.14, pitch 0.2 rad), HIGH quality, ON_DEMAND capture: RGB, depth and instance segmentation 1280x720 at 90 degrees (depth cropped to the horizon), fisheye 720x720 at 180 degrees, stereo left eye 960x540 with a 0.12 m baseline, and a 2048x128 raster lidar (range 80 m) coloured by height.*
+*One x500 pose by the lake in dead_spruce_forest at 17:15 (-505, 0, 12 m, yaw 3.14, pitch 0.22 rad), HIGH quality, ON_DEMAND capture: RGB, depth and instance segmentation 1280x720 at 90 degrees (depth capped at 65 m and cropped), fisheye 720x720 at 180 degrees, stereo left eye 960x540 with a 0.12 m baseline, and a 2048x128 raster lidar (range 80 m) coloured by height.*
 
 ## Sensor types
 

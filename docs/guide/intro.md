@@ -8,7 +8,7 @@ FlightForge is a sensor simulator for aerial and ground robotics research, built
 
 ![An x500 UAV hovering above sand dunes and palms in golden light.](/img/shots/hero.jpg)
 
-*Third-person view of an x500 hovering in DesertOasis at 16:30, shot by a second x500 carrying a 1600x900, 42 degree RGB camera at CINEMATIC quality.*
+*Third-person view of an x500 hovering over the lake in dead_spruce_forest at 17:15, CINEMATIC quality, shot by a second x500 with a 1600x900, 40 degree RGB camera about 13 m away.*
 
 FlightForge does not simulate vehicle dynamics. Your code, a dynamics model (for example the MRS multirotor simulator or MuJoCo) or a recorded trajectory decides where each robot is; FlightForge places it there, checks for collisions and renders its sensors at that pose. This keeps the simulator usable with any controller, any vehicle model and any time base, including fully deterministic lockstep simulation.
 

@@ -19,7 +19,7 @@ Three things report them, and they agree on the same object: the **instance segm
 
 ![Instance segmentation with a random colour per id, next to a 50 percent overlay on the RGB frame.](/img/shots/segmentation.jpg)
 
-*Instance segmentation camera in erding_airbase at 15:30, HIGH quality, 1280x720, 90 degrees: one palette colour per instance id (left) and a 50 percent blend over the RGB frame (right).*
+*Instance segmentation camera in dead_spruce_forest at 17:15, HIGH quality, 1280x720, 90 degrees: one palette colour per instance id (left) and a 50 percent blend over the RGB frame (right); trees merge into few ids.*
 
 ### Output
 

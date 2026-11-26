@@ -10,7 +10,7 @@ The depth camera (`SensorType.DEPTH_CAMERA`, id 9) renders Unreal's scene depth 
 
 ![Depth image in the turbo colormap with a colour bar in metres.](/img/shots/depth.png)
 
-*Depth camera frame in erding_airbase at 15:30, 1280x720, 90 degrees, turbo colormap from 5 to 60 m, sky masked and cropped to the horizon.*
+*Depth camera frame in dead_spruce_forest at 17:15, 1280x720, 90 degrees, turbo colormap from 3 to 65 m with everything beyond 65 m (lake, hills, sky) shown at the top colour, cropped at the top.*
 
 ## Configuration
 
