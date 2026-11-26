@@ -44,7 +44,6 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
-          editUrl: 'https://github.com/ctu-mrs/flight_forge_docs/tree/master/',
         },
         blog: false,
         theme: {

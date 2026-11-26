@@ -36,6 +36,10 @@ How the `lights` fallback works:
 
 `set_weather` takes a `Weather` enum value. Every change is instant (no transition), and Ultra Dynamic Weather's random variation is switched off so the weather stays as requested. Each value applies the matching preset from Ultra Dynamic Weather's `Weather_Presets` folder:
 
+![The same view in sunny, cloudy, foggy and sand storm weather.](/img/shots/weather-strip.jpg)
+
+*The same RGB pose in erding_airbase at 14:00, HIGH quality, 1280x720, 90 degrees, after set_weather SUNNY, CLOUDY, FOGGY and SAND_DUST_STORM.*
+
 | `Weather` | Value | Preset |
 |---|---|---|
 | `SUNNY` | 0 | `Clear_Skies` |
@@ -55,6 +59,10 @@ Animated weather effects such as rain and lightning run on simulated time. They 
 ## Time of day
 
 `set_daytime` takes `hour` (0–23) and `minute` (0–59) and sets the sky's clock. Both clients reject other values before sending; the simulator rejects them too, with `H:MM is not a time of day`.
+
+![The same view at dawn, noon, dusk and night.](/img/shots/daytime-strip.jpg)
+
+*The same RGB pose in erding_airbase (sunny, HIGH quality, 1280x720, 90 degrees, ALL_FRAMES capture) after set_daytime at 06:15, 12:00, 17:50 and 23:00.*
 
 The optional `animate` flag controls the sky's own day cycle:
 
@@ -138,7 +146,7 @@ mrs_uav_flightforge_simulator:
     minute: 25
 ```
 
-If the world has no sky system, the node logs a warning and continues. The node does not set `animate`. See [ROS configuration](../../clients/ros/configuration.md).
+Hours must be 0–23 and minutes 0–59. A missing sky/weather system logs a warning and startup continues. Invalid clock values and other rejected settings log an **error**, but startup still continues with the existing lighting. An unknown configured `weather_type` or `graphics_settings` name is more severe and makes the node exit. The node does not set `animate`. See [ROS configuration](../../clients/ros/configuration.md).
 
 </TabItem>
 </Tabs>

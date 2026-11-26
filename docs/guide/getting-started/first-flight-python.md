@@ -7,10 +7,10 @@ This page takes you from a running simulator to a drone that has flown a few met
 
 ## 1. Install the client
 
-The package `flightforge` lives in the `python/` directory of the connector repository and needs only `numpy` and `flatbuffers`:
+The package `flightforge` lives in the `python/` directory of the connector repository and needs only `numpy` and `flatbuffers`. Use the `v1.0` branch; a default clone is the incompatible 0.x client. The branch is not yet public, so this command requires development-branch access:
 
 ```bash
-git clone https://github.com/ctu-mrs/mrs_flight_forge_connector.git
+git clone -b v1.0 https://github.com/ctu-mrs/mrs_flight_forge_connector.git
 pip install ./mrs_flight_forge_connector/python
 ```
 
@@ -24,21 +24,12 @@ Save this as `first_flight.py`:
 import math
 import time
 
-from flightforge import Compression, FlightForgeError, Pose, Simulator
+from flightforge import Compression, Pose, Simulator
 
 sim = Simulator()                                   # 127.0.0.1, FLIGHTFORGE_PORT or 8600
 print("simulator API", sim.api_version)
 
-# load a world and wait until it answers again
-sim.switch_world("warehouse")
-time.sleep(2.0)
-for _ in range(120):
-    try:
-        if sim.fps() > 0:
-            break
-    except FlightForgeError:
-        pass
-    time.sleep(1.0)
+sim.switch_world("warehouse")                       # returns once the new world ticks
 
 # an x500 quadrotor 1.5 m above the floor, facing +x
 robot = sim.spawn_robot(Pose.at(0.0, 0.0, 1.5), "x500", label="uav1")
@@ -76,7 +67,7 @@ You should see the drone move in the simulator window (if it has one) and find `
 ## What happened
 
 - `Simulator()` connected to the simulator and checked that it speaks API 1.x; a different major version raises `FlightForgeError`.
-- `switch_world` returns before the level has loaded, so the script polls until the simulator answers again.
+- `switch_world` takes a name from `list_worlds` and returns once the new world ticks, so the script can use the world straight away. An unknown name is refused. Any robot from the old world is gone (`removed_robots` in the reply).
 - Positions and orientations are in the **ground frame**: metres, x forward, y left, z up from the floor under the level's start point. `Pose.at(x, y, z, yaw)` builds a pose with a yaw in radians. See [Frames and units](../concepts/frames-and-units.md).
 - FlightForge has no dynamics: `set_pose` teleports the robot. With `collide=True` the robot sweeps from its old pose to the new one and stops at the first obstacle, reported in `result.hit` and `result.impact_point`.
 - The robot had no sensors. Reading a sensor type the robot does not have adds a default one: a 640x480 RGB camera with a 90° field of view, 0.25 m in front of the base, capturing at 30 Hz of simulated time.

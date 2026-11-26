@@ -12,7 +12,7 @@ Paths are relative to `FlightForgePlugin/Source/FlightForgeCore/` unless they st
 
 ## 1. The schema
 
-In `schema/sensors.fbs`, append the type to `SensorType`. Values are stable and append-only, and the next free one is 10 (3 was `LIDAR_LIVOX`, which exists only inside the plugin):
+In `schema/sensors.fbs`, append the type to `SensorType`. Values are stable and append-only, and the next free one is 10 (3 was `LIDAR_LIVOX`, which exists only inside the plugin, and 4 was `RGB_SEG_CAMERA`, retired in 1.5):
 
 ```text title="schema/sensors.fbs"
 enum SensorType : ubyte {

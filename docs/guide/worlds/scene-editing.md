@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 You can add objects to a running world, move them, remove them and save the arrangement as a [scene YAML](../../api/scene-yaml.md) document that recreates it later. There are two ways to do it:
 
+![Spawned engine primitives and a rock patch standing on an airfield apron.](/img/shots/scene-objects.jpg)
+
+*erding_airbase at 15:30, HIGH quality, eight objects placed with spawn_objects (Cube, Cylinder, Sphere, Cone and four project-library rocks and stones, of which the rock patch is clearly visible), seen by a 1600x900, 75 degree RGB camera.*
+
 - **Over the API**, from any client. This is the reproducible way: a scene in version control, re-spawned at the start of every experiment.
 - **By hand, in the simulator window**, with the built-in scene editor: an object browser, a placement tool and a move/rotate gizmo. It ships in the packaged simulator and needs no Unreal Editor.
 
@@ -29,8 +33,9 @@ All of these are sim ops. Positions are in the [ground frame](../concepts/frames
 Things to know:
 
 - **Ids.** Object ids are integers counted from 0 in each world, and an id is never reused. Removing an id that does not exist fails with `no spawned object N`. Removing all objects never fails, even when there is nothing to remove.
-- **Lifetime.** Spawned objects live as long as the world. A [world switch](./built-in-worlds.md#switching-worlds) removes them, and they survive a client disconnecting. The ROS node removes all spawned objects before it loads its `scene_files`, so a restarted node does not place a scene twice.
+- **Lifetime.** Spawned objects live as long as the world. A [world switch](./built-in-worlds.md#switching-worlds) removes them, and they survive a client disconnecting. Before loading its `scene_files`, the ROS node requests removal of all spawned objects but ignores the request's result; normally this prevents duplicates on restart, but a failed removal can leave earlier objects in place.
 - **Library objects.** For [library objects](./object-library.md), `pose` refers to the object's base, as it does in the YAML.
+- **Round-trip scale limitation.** If a library has non-unit default `scale` but an object's current scale is exactly 1, `export_scene` omits `scale` and re-spawning reapplies the library default. The original arrangement is not preserved in this case. Add `scale: [1, 1, 1]` to that object in the exported YAML before re-spawning; see the full [round-trip limits](../../api/scene-yaml.md#what-export_scene-writes).
 - **Collisions.** A spawned object is placed even if it overlaps other geometry or a robot.
 - **glTF models.** A spawn of on-disk glTF models replies only once the models have been imported and their collision built. The import runs off the game thread, so sensors keep rendering while you wait.
 
@@ -120,7 +125,7 @@ mrs_uav_flightforge_simulator:
   libraries: ["/path/to/my_library.yaml"]
 ```
 
-Relative `scene_files` paths start from the directory the node was launched in. The node removes all previously spawned objects first. If a file fails to load, the node stops. See [ROS configuration](../../clients/ros/configuration.md).
+Relative `scene_files` paths start from the directory the node was launched in. The node requests removal of all previously spawned objects first but ignores that request's return status, so a failed removal can leave duplicates. If a scene file itself fails to load, the node stops. See [ROS configuration](../../clients/ros/configuration.md).
 
 </TabItem>
 </Tabs>
@@ -186,13 +191,13 @@ Undoing a removal spawns the object again, under a new id.
 
 ### Saving
 
-**Ctrl+S** writes the result of `export_scene` to `Saved/FlightForge/Scenes/scene_YYYYMMDD_HHMMSS.yaml` under the project directory, in the ground frame. The footer shows the full path. Each save creates a new file. Load the file with `spawn_objects_from_yaml`, the ROS node's `scene_files`, or an `ASpawningObjectManager`.
+**Ctrl+S** writes the result of `export_scene` to `Saved/FlightForge/Scenes/scene_YYYYMMDD_HHMMSS.yaml` under the project directory, in the ground frame. The footer shows the full path. Each save writes a timestamp-named file and normally creates a new one, but filenames have only one-second resolution and no uniqueness check: multiple saves within one second can overwrite the earlier file. Load the file with `spawn_objects_from_yaml`, the ROS node's `scene_files`, or an `ASpawningObjectManager`.
 
 :::note Limits of the in-game editor
 - Only spawned objects can be selected. Actors that are part of the level cannot be edited.
 - There is one selection at a time; multi-select is not supported.
 - Dropping and dragging do not check for collisions, so objects can be placed inside each other or inside a robot.
-- Saving always writes a new timestamped file; you cannot choose the path.
+- Saving always writes a timestamp-named file, and you cannot choose the path. Two saves within one second can overwrite the same file.
 :::
 
 ## Segmentation of spawned objects

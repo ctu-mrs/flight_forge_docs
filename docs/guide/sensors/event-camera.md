@@ -12,11 +12,15 @@ The event camera (`SensorType.EVENT_CAMERA`, id 6) simulates a dynamic vision se
 
 Every simulation tick while the camera is streaming, the simulator renders the scene to a float target in **linear scene radiance** (no tone mapping, temporal anti-aliasing or motion blur, and a fixed manual exposure so that auto-exposure cannot shift every pixel at once). A compute shader then runs one thread per pixel:
 
+![An RGB frame next to the event frame produced by a small camera rotation.](/img/shots/event-camera.jpg)
+
+*Event camera in erding_airbase at 16:00, 1280x720, 90 degrees, lockstep with a 1 ms fixed timestep, yaw rotated 0.0005 rad per step for 6 steps, leak, shot noise and hot pixels set to 0, positive events orange and negative blue on black.*
+
 1. **Log intensity.** `I` is the Rec. 709 luma of the radiance and `L = ln(I + 0.001)`.
 2. **Photoreceptor low-pass.** `L` passes through two cascaded first-order filters with cutoff `cutoff_hz · lerp(0.05, 1, clamp(I, 0, 1))`: dim pixels respond up to 20 times slower than bright ones. `cutoff_hz = 0` disables the filter.
 3. **Thresholds.** Each pixel has its own positive and negative threshold, `contrast_threshold_* + threshold_sigma · N(0, 1)`, fixed for the pixel by `seed` (minimum 0.01). This is the fixed-pattern mismatch of a real sensor.
 4. **Crossings.** Starting from the pixel's reference level, one event is emitted for every threshold the filtered `L` crossed during the tick, and the reference moves by one threshold per event. The time of each event is linearly interpolated inside the tick, so a large brightness step yields several events with increasing timestamps.
-5. **Refractory period.** An event closer than `refractory_period` to the pixel's previous one is dropped (the reference still advances). A pixel emits at most 64 events per tick, and at most `tick / refractory_period + 1`; beyond that its reference snaps to the current level.
+5. **Refractory period.** An event closer than `refractory_period` to the pixel's previous one is dropped (the reference still advances). Threshold-crossing attempts are capped at 64 per pixel per tick and at `tick / refractory_period + 1`; beyond that the reference snaps to the current level. These are **not strict total-event bounds**: the independent shot-noise step can attempt one additional event per pixel per tick if its refractory test permits.
 6. **Leak.** The reference decays by `leak_rate_hz · threshold · dt`, with 10 % per-pixel jitter, so a static pixel fires ON events at about `leak_rate_hz`.
 7. **Shot noise.** Each pixel adds events of random polarity and random time at `shot_noise_rate_hz · (1 + 3 · (1 − I))`, up to four times the base rate in the dark. A fraction `hot_pixel_fraction` of the pixels is hot and fires 100 times more often.
 
@@ -52,7 +56,7 @@ Read it with `get_event_camera_config`, change fields, send it back with `set_ev
 | `shot_noise_rate_hz` | Hz | 0.1 | Noise events per pixel at full scale, up to 4 times in the dark. |
 | `hot_pixel_fraction` | 0 to 1 | 0.0001 | Share of pixels with a 100 times higher noise rate. |
 | `max_event_rate_hz` | events/s | 0 (unlimited) | Readout ceiling. Over it, a uniform sample of the tick's events is kept and the rest counted as `dropped`. |
-| `max_events_per_frame` | events | 1048576 | GPU buffer capacity per tick (at least 1024); beyond it events are lost and counted as `dropped`. |
+| `max_events_per_frame` | events | 1048576 | GPU-only buffer capacity per tick (effective minimum 1024); overflow is counted as `dropped`. The current CPU path (`use_gpu = false`) does not enforce this field. |
 | `use_sim_time` | bool | true | Stamp with simulated time. `false` stamps with the engine's wall clock. |
 | `use_gpu` | bool | true | Run the pixel model on the GPU; `false` runs a CPU port of the same model. |
 | `seed` | | 12345 | Seed of the per-pixel thresholds and noise. |
@@ -78,7 +82,7 @@ Each read **drains** the events buffered since the previous read, time-sorted. T
 | `base_stamp` | s, sim; the time of the first event, or of the last tick when the batch is empty. |
 | `stamp` | s, sim; the batch is complete up to here. |
 | `width`, `height` | px |
-| `dropped` | Events lost since the previous read to `max_event_rate_hz`, `max_events_per_frame` or a full buffer (4 million undrained events). |
+| `dropped` | Events lost since the previous read to `max_event_rate_hz`, a full undrained buffer (4 million), or, with `use_gpu = true`, the `max_events_per_frame` GPU buffer. The CPU port has no `max_events_per_frame` overflow accounting. |
 | `xyp` | One `uint32` per event: `x` in bits 0 to 15, `y` in bits 16 to 30, polarity in bit 31 (1 brighter, 0 darker). |
 | `t_us` | One `uint32` per event: microseconds after `base_stamp`. |
 

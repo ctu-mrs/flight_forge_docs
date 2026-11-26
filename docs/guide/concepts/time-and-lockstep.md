@@ -122,21 +122,24 @@ Cameras render only while someone reads them. In free running, a camera stops re
 | Mode | Behaviour |
 |---|---|
 | `ALL_FRAMES` (default) | Cameras render at their `capture_rate` while they are being read, as described above. Lowest latency. |
+| `ON_MOVEMENT` | Accepted legacy value but **not implemented** in the current camera classes. Do not use it: it does not provide reliable movement-triggered capture. |
 | `ON_DEMAND` | A camera renders only when it is read; `capture_rate` is ignored. Costs about what a matched `capture_rate` costs, but each read waits for the next rendered frame (measured 14 ms at `low` quality, 43 to 62 ms at `high` in the warehouse world). |
 
 ## Lidar scan reuse
 
-The raster lidar traces its rays on the CPU when it is read, not in the background. Its `frequency` (10 Hz by default) limits how often it scans: a read that comes less than one period (1/`frequency` of simulated time) after the last scan, less a quarter of a period or the fixed timestep (whichever is longer), returns that last scan with its original `stamp` and `sensor_pose` instead of tracing again. A client reading at the lidar's own rate always gets a fresh scan, on any lockstep grid; a client reading on every tick gets at most 4/3 of the frequency. `frequency = 0` scans on every read.
+The raster lidar traces its rays when it is read, not in the background: on the CPU across all cores, or on the GPU when ray tracing is on (see the lidar [backend](../sensors/lidar.md#backend)). Both go through the same reuse rule. Its `frequency` (10 Hz by default) limits how often it scans: a read that comes less than one period (1/`frequency` of simulated time) after the last scan, less a quarter of a period or the fixed timestep (whichever is longer), returns that last scan with its original `stamp` and `sensor_pose` instead of tracing again. A client reading at the lidar's own rate always gets a fresh scan, on any lockstep grid; a client reading on every tick gets at most 4/3 of the frequency. `frequency = 0` scans on every read.
 
-A Livox lidar follows its scan pattern and is paced by `frequency` as well. See [Lidar](../sensors/lidar.md).
+A Livox lidar always advances to the current simulated time on each read. `frequency` sets its initial nominal slice length and its maximum retained interval; it does not gate or reuse scans as it does for raster lidar. See [Lidar](../sensors/lidar.md).
 
 ## How the ROS node schedules sensors
 
 The ROS node chooses its mode with `time_model`:
 
 - **`free_running`** (default). The simulator runs on its own; the node paces ROS time from the simulator's frame rate (`dynamic_rtf`) and publishes `/clock`. Each camera's configured `rate` is sent to the simulator as its `capture_rate` (device cameras use `camera_rate`), so cameras render only at the rate they are published. A fetch that finds its previous frame waits for the next one, polling for up to half a period, rather than skipping the slot. Cameras deliver what the frame rate allows, which is not always their configured `rate` on a loaded machine.
-- **`lockstep`**. The node owns time. It puts the simulator in lockstep with capture mode `ON_DEMAND`, steps it, then fetches every sensor that is due and waits for all of them before the next step. Sensor rates are exact in simulated time and every frame belongs to a known step, so runs repeat. Wall-clock speed is whatever the GPU allows, up to `realtime_factor`.
+- **`lockstep`**. The node owns time. It puts the simulator in lockstep with capture mode `ON_DEMAND`, steps it, then fetches every sensor that is due. It waits up to 15 s for those fetches, then warns and continues; a busy sensor skips due slots. For attainable rates with completed fetches, rates hold on average in simulated time and every frame belongs to a known step. Wall-clock speed is whatever the GPU allows, up to `realtime_factor`.
 
-In lockstep the simulator advances on a grid: a fixed timestep of `stride / simulation_rate`, where `stride = max(1, floor(simulation_rate / max(fastest sensor rate, 30 Hz)))`. With the default `simulation_rate` of 100 Hz and no sensor faster than 30 Hz, the step is 0.03 s; a sensor running at `simulation_rate` makes it 0.01 s. A sensor's rate holds on average, with its stamps on grid points; raise `simulation_rate` for a finer grid. `clock_rate` must be a whole multiple of `simulation_rate` in lockstep.
+Reproducibility is limited to scheduling/timing under normal completion. A timeout breaks it, and ROS lidar noise is seeded from `std::random_device` and enabled by default. Set `noise.enabled: false` for repeatable ideal clouds; there is currently no noise-seed parameter.
+
+In lockstep the simulator advances on a grid: a fixed timestep of `stride / simulation_rate`, where `stride = max(1, floor(simulation_rate / max(fastest sensor rate, 30 Hz)))`. With the default `simulation_rate` of 100 Hz and no sensor faster than 30 Hz, the step is 0.03 s; a sensor running at `simulation_rate` makes it 0.01 s. A sensor's attainable rate holds on average, with its stamps on grid points; raise `simulation_rate` for a finer grid. **A sensor or device configured faster than `simulation_rate` cannot be published at that rate**: dispatch happens at most once per dynamics step, and the node does not reject the configuration. `clock_rate` must be a whole multiple of `simulation_rate` in lockstep.
 
 See [ROS configuration](../../clients/ros/configuration.md) for the parameters.

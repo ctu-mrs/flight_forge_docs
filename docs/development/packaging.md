@@ -20,7 +20,7 @@ Packaging has been done and tested on Linux only. The Windows path (`Win64`) is 
 
 Use Development to debug a package and to profile, and Shipping for the release and for the final check. The two are cooked from the same content. A binary (installed) engine can't build the Test configuration, so profile a Development package.
 
-Because a Shipping package takes its map from `GameDefaultMap`, a shipped simulator reaches a world through the `switch_world` op (`Simulator.switch_world("warehouse")` in Python), the ROS node's `world_name` parameter, or the menu. A test that expects a particular world must switch to it first, or its results come from the start level.
+Because a Shipping package takes its map from `GameDefaultMap`, a shipped simulator reaches a world through the `switch_world` op (`Simulator.switch_world("warehouse")` in Python, with a name from `list_worlds`), the ROS node's `world_name` parameter, or the menu. A test that expects a particular world must switch to it first, or its results come from the start level.
 
 ## What gets cooked
 
@@ -36,7 +36,7 @@ The cooker follows references from the maps it is given. Three things are not re
 - **Content for the object library.** The library offers the project assets that were cooked. A package cooked for one map lists the assets that map uses, not the whole of `/Game`, so add `DirectoriesToAlwaysCook` entries for every folder whose models should be placeable (for example `/Game/Assets`).
 - **Weather presets.** If the sky system's weather presets (Ultra Dynamic Sky's `Weather_Presets` folder) aren't referenced from a map, add that folder as well, or the presets that were left out can't be applied.
 
-Which **maps** are cooked is the host project's choice: list them in Project Settings, Packaging, "List of maps to include in a packaged build", or pass `-map=/Game/A+/Game/B` to UAT. Only cooked maps can be opened with `switch_world`. Include the map in `GameDefaultMap` and every map your users should reach.
+Which **maps** are cooked is the host project's choice: list them in Project Settings, Packaging, "List of maps to include in a packaged build", or pass `-map=/Game/A+/Game/B` to UAT. Only cooked maps can be opened with `switch_world`, and `list_worlds` names exactly the ones a package holds. Include the map in `GameDefaultMap` and every map your users should reach.
 
 Files the simulator reads from disk rather than as assets are staged by `FlightForgeCore.Build.cs` as non-UFS runtime dependencies, so the packager copies them beside the executable:
 
@@ -95,7 +95,7 @@ The package takes the same options as the editor, see the [command-line options]
 Run these against the package, not against the editor:
 
 1. **It answers.** `Simulator().info()` in Python, or `SimulatorClient::GetInfo`, returns API 1.x and the compiled schema. A package that exits at once is the SM6 case above (try Development to read the log).
-2. **It is the right world.** Call `switch_world` to a cooked map and check `world_origin()`. A Shipping package starts on `GameDefaultMap` whatever the command line says.
+2. **It is the right world.** Call `list_worlds` and check that it names the maps you cooked, then `switch_world` to one (it answers once that world ticks) and check `world_origin()`. A Shipping package starts on `GameDefaultMap` whatever the command line says.
 3. **Content is present.** `list_assets` (`Simulator.assets()` in Python) returns your library assets, `spawn_robot` with a `.glb` model and `add_device` for a device with a housing succeed, and a lidar with a Livox pattern returns points.
 4. **The sensors work.** Add one of each sensor and read it; the connector's live tests do exactly that.
 5. **Scene editing works.** The panel, the gizmo and `spawn_objects_from_yaml` use the same spawner; open the library with Tab in a windowed run.

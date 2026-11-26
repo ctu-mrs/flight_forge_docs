@@ -103,11 +103,11 @@ const auto range = uav.GetRangefinderData();       // Expected<RangefinderReadin
 | `get_time` | `time` | `wall_time` |
 | Camera `capture_rate` default | 0 (every tick) | 30 Hz of simulated time since 1.3 |
 | `get_world_mesh`, `get_distance_batch` | relative to the PlayerStart | ground frame |
-| Robot type to spawn | `MeshName` | `name`, or `description_yaml` for a [robot description](../api/robot-description.md) |
+| Robot type to spawn | `MeshName` | `name`; `description_yaml` exists in the schema but is **rejected by the current 1.x simulator** |
 
 `get_world_origin` still returns Unreal centimetres. It is the only Unreal-space value left.
 
-World names (`valley`, `warehouse`, ...) are unchanged, but the **level names** behind some of them changed: for example `cave` now opens level `cave` (was `CaveTunnel`), `infinite_forest` opens `infinite_forest` (was `InfinityForest`), `erding_airbase` opens `erding_airbase` (was `ErdingAirBase`) and `service_tunnel` opens `service_tunnel` (was `ServiceTunnel`). Use world names, not level names, to stay independent of that. See [Built-in worlds](./worlds/built-in-worlds.md).
+The name tables of the 0.x clients are gone. A `switch_world` name now comes from `list_worlds`, and the level names behind some worlds changed: for example `cave` now opens level `cave` (was `CaveTunnel`), `infinite_forest` opens `infinite_forest` (was `InfinityForest`), `erding_airbase` opens `erding_airbase` (was `ErdingAirBase`) and `service_tunnel` opens `service_tunnel` (was `ServiceTunnel`). A name the build does not have is refused, and the ROS `world_name` takes the same names. See [Built-in worlds](./worlds/built-in-worlds.md).
 
 ## Op mapping
 
@@ -118,11 +118,11 @@ Where a 0.x op has a different name, shape or meaning in 1.x. Ops not listed kep
 | 0.x | 1.x request | Notes |
 |---|---|---|
 | `get_drones` | `ListRobotsRequest` | Ids, names, labels and kinds instead of ports. |
-| `spawn_drone`, `spawn_drone_at_location` | `SpawnRobotRequest` | Returns a `robot_id`, not a port. `pose` in the ground frame; `MeshName` becomes `name` or `description_yaml`; `label` names the instance. |
+| `spawn_drone`, `spawn_drone_at_location` | `SpawnRobotRequest` | Returns a `robot_id`, not a port. `pose` is in the ground frame; `MeshName` becomes `name`; `label` names the instance. `description_yaml` is reserved but currently rejected. |
 | `remove_drone` | `RemoveRobotRequest` | Robot op, by `robot_id`. |
 | `get_api_version` | `GetInfoRequest` | `api_major`, `api_minor`. |
 | `get_meta` | `GetInfoRequest` | Also returns the compiled schema (`flightforge.bfbs`); the per-op hash catalogue is gone. |
-| `switch_world_level` | `SwitchWorldRequest` | Python and C++: `switch_world`, `SwitchWorld`. |
+| `switch_world_level` | `SwitchWorldRequest` | Python and C++: `switch_world`, `SwitchWorld`. Since 1.7 it refuses unknown names, answers once the new world ticks, and its reply lists the `removed_robots`; list the maps with `list_worlds`. |
 | `get_camera_capture_mode`, `set_camera_capture_mode` | `GetCaptureModeRequest`, `SetCaptureModeRequest` | |
 | `set_daytime` | `SetDaytimeRequest` | Optional `animate` since 1.2; read the clock with `GetDaytimeRequest`. |
 | `set_weather` | `SetWeatherRequest` | `Weather` enum, same ids as before. |
@@ -159,6 +159,7 @@ Where a 0.x op has a different name, shape or meaning in 1.x. Ops not listed kep
 | `get_lidar_data` | `get_lidar_scan` (`GetLidarScanRequest`): float32 xyz in metres in the sensor frame, NaN for no return, with `rows`, `cols` and `sensor_pose`. |
 | `get_lidar_seg` | `get_lidar_scan` with `with_labels`: adds `class_id` and `instance_id`. |
 | `get_lidar_int` | `get_lidar_scan` with `with_intensity`. |
+| `get_rgb_seg_camera_data` | Retired in 1.5 with `SensorType.RGB_SEG_CAMERA` (id 4); the instance segmentation camera replaces it ([Segmentation](./sensors/segmentation.md)). |
 
 Python: `uav.lidar_scan(intensity=True, labels=True)`. C++: `uav.GetLidarScan(with_intensity, with_labels)`.
 
@@ -168,8 +169,10 @@ Python: `uav.lidar_scan(intensity=True, labels=True)`. C++: `uav.GetLidarScan(wi
 |---|---|
 | `get_description` | Links, joints, mounts and the description YAML of a robot ([Robot description](../api/robot-description.md)). |
 | `set_states` | Many robots' states in one message (`robot_id` per entry). |
-| `get_surface_height` | Height of the ground under points (1.1). See [World queries](./worlds/world-queries.md#surface-height). |
+| `get_surface_height` | Height of the ground under points (1.1; `robot_ids` since 1.8). See [World queries](./worlds/world-queries.md#surface-height). |
 | `get_daytime` | The sky's clock and day cycle (1.2). |
+| `list_worlds` | The maps the build can open, the loaded one and the one loading (1.7). See [Built-in worlds](./worlds/built-in-worlds.md#switching-worlds). |
+| `get_viewport_image` | The main viewport's frame, optionally from a camera's pose (1.6). See [RGB camera](./sensors/rgb-camera.md#look). |
 
 The full table of every op is in [Simulator ops](../api/sim-ops.md), [Robot ops](../api/robot-ops.md) and [Sensor ops](../api/sensor-ops.md).
 
@@ -195,7 +198,7 @@ The full table of every op is in [Simulator ops](../api/sim-ops.md), [Robot ops]
 
 ## Things that are the same
 
-- The world names, the weather and graphics enums, and the sensor ids (`-1` still means the robot's default sensor).
-- The scene-editor YAML and the object library (see [Scene editing](./worlds/scene-editing.md)).
-- The sensor types and their behaviour, apart from the units above. See [Sensors](./sensors/overview.md).
+- The weather and graphics enums, and the sensor ids (`-1` still means the robot's default sensor).
+- The scene-editor operations and the object library remain (see [Scene editing](./worlds/scene-editing.md)). The YAML payload is **not** unchanged: use the new position/orientation and frame conventions in [Values that changed](#values-that-changed) and [Scene YAML](../api/scene-yaml.md).
+- The sensor types and their behaviour, apart from the units above and the retired legacy segmentation camera. The lidar gained a GPU backend (1.4). See [Sensors](./sensors/overview.md).
 - Lockstep and fixed-timestep control. See [Time and lockstep](./concepts/time-and-lockstep.md).

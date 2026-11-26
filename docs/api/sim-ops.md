@@ -48,7 +48,7 @@ Addressing: sim. No fields. Reply: `GetTimeResponse`.
 
 ### GetFpsRequest \{#get_fps\}
 
-Addressing: sim. No fields. Reply: `GetFpsResponse` with `fps` (`float`, Hz), the simulator's current frame rate.
+Addressing: sim. No fields. Reply: `GetFpsResponse` with `fps` (`float`, Hz), `1 / DeltaSeconds`: **engine ticks per simulated second**, not wall-clock fps under time dilation or a fixed timestep. `WallFPS` is tracked internally but is not returned by this op.
 
 ### SetTimeDilationRequest \{#set_time_dilation\}
 
@@ -112,7 +112,7 @@ Addressing: sim. Reply: `SpawnRobotResponse`.
 
 | Request field | Type | Frame, default | Meaning |
 |---|---|---|---|
-| `name` | `string` | `x500` when empty | what to spawn: a shipped frame, a project description, a library id or a `.glb` file. Ignored with `description_yaml` |
+| `name` | `string` | `x500` when empty | what to spawn: a shipped frame name or an external `.glb`/`.gltf` model name. Ignored with `description_yaml`. Scene-library `lib:` ids are **not** accepted here |
 | `description_yaml` | `string` | empty | an inline robot description; see [Robot description](./robot-description.md) |
 | `pose` | `Pose` | ground frame, m | initial base pose; absent means identity at the frame origin |
 | `label` | `string` | empty | the client's name for the instance, e.g. `uav1`; may be empty and is not required to be unique |
@@ -122,10 +122,10 @@ Addressing: sim. Reply: `SpawnRobotResponse`.
 | `robot_id` | `int` | id to put in `Request.robot_id` for every later robot or sensor op. Ids start at 0 |
 
 :::note Limitation
-A non-empty `description_yaml` is refused with `description_yaml is not supported yet: spawn a shipped frame or a model by name`. Spawn by `name`.
+A non-empty `description_yaml` is refused with `description_yaml is not supported yet: spawn a shipped frame or a model by name`. Spawn by `name`. The object-library catalogue is only for scene objects, not robot spawning.
 :::
 
-Errors: `the robot could not be spawned (is the default pawn an ARobotPawn?)`. See [Robots](../guide/concepts/robots.md) for the available frames. Takes the world lock.
+Errors: `the robot could not be spawned (is the default pawn an ARobotPawn?)`. **An unknown model name is not necessarily an error:** the pawn logs an error and falls back to the x500 mesh and propellers, after which the handler can return success. The requested name remains visible in `list_robots`. See [Robots](../guide/concepts/robots.md) for the available frames. Takes the world lock.
 
 ### ListRobotsRequest \{#list_robots\}
 
@@ -139,15 +139,40 @@ The robot stops accepting new requests, requests already in flight finish, then 
 
 ## Worlds, weather and daytime
 
+### ListWorldsRequest \{#list_worlds\}
+
+Addressing: sim. No fields. Reply: `ListWorldsResponse`. Added in API 1.7.
+
+| Response field | Type | Meaning |
+|---|---|---|
+| `worlds` | `[WorldInfo]` | the maps under `/Game` this build can open: the editor's content directory, or the mounted paks of a package |
+| `current` | `string` | package of the world that has begun play; empty while none has |
+| `loading` | `string` | package a [`switch_world`](#switch_world) in progress is loading; empty otherwise |
+
+| `WorldInfo` field | Type | Meaning |
+|---|---|---|
+| `name` | `string` | what `switch_world` takes: the map's short name, or its package path where another map shares the short name |
+| `package` | `string` | the map's package path |
+| `display_name` | `string` | label for display |
+
+It needs no world, so it answers while a switch is loading.
+
 ### SwitchWorldRequest \{#switch_world\}
 
-Addressing: sim. Reply: none.
+Addressing: sim. Reply: `SwitchWorldResponse`.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `level` | `string` | a level name, or a full package path (any value containing `/`, e.g. `/Game/Worlds/Warehouse/Warehouse`) |
+| `level` | `string` | a `name` from [`list_worlds`](#list_worlds), a package path (a value starting with `/`, e.g. `/Game/Worlds/Warehouse/Warehouse`), or a short name that is unique ignoring case |
 
-Errors: `switch_world needs a level` for an empty string. The reply goes out **before** the level unloads: when it arrives the switch has only been queued. Until the new level ticks, other sim ops fail with `no world is loaded`; poll [`get_fps`](#get_fps) until it succeeds with a positive rate. The listener and all connections survive. A level that does not exist is not reported on the wire. Switching worlds removes all robots and spawned objects, turns lockstep and the fixed timestep off, and defines a new ground frame. See [Built-in worlds](../guide/worlds/built-in-worlds.md) for the world names the clients accept.
+| Response field | Type | Meaning |
+|---|---|---|
+| `package` | `string` | package path of the world that is now running |
+| `removed_robots` | `[int]` | ids of the robots the switch removed, ascending |
+
+Since API 1.7 the reply goes out **once the new world ticks**; before 1.7 it went out when the switch was only queued. An unknown or ambiguous name fails without leaving the current world: `unknown world "X"; list_worlds names the N maps in this build`, `no map X in this build; ...` for a package path, `world "X" is ambiguous, pass one of ...`. `switch_world needs a level` for an empty string. A world that fails to load, or loads a different map, fails with `switch_world to P failed: ...` or `switch_world to P loaded Q instead`. The simulator gives up after 30 minutes with `switch_world to P did not finish within 1800 s`; a client should set its own timeout accordingly.
+
+While the switch runs, ops that lease or use the world fail with `no world is loaded`; world-independent ops such as `ping`, `get_info`, `list_worlds`, `list_robots` and `list_devices` can still answer, and world-mutating ops wait behind it. The listener and all connections survive. Robots do not survive a switch: an op on a removed robot fails with `no robot N: it went with its world when switch_world loaded P`. Spawned objects are removed too, lockstep, the fixed timestep and time dilation are off again, and the new world defines a new ground frame. See [Built-in worlds](../guide/worlds/built-in-worlds.md) for the world names the clients accept.
 
 ### SetWeatherRequest \{#set_weather\}
 
@@ -207,7 +232,7 @@ Addressing: sim. Reply: none.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `enabled` | `bool` | the simulator starts with `true`; with `false` each robot's cameras hide the other robots |
+| `enabled` | `bool` | the simulator starts with `true`; `false` is stored and applied only to robots spawned later. It hides other robots from RGB cameras existing at that spawn, but not from later-created RGB cameras or depth, stereo, fisheye, segmentation and event cameras. Re-enabling does not update existing robots |
 
 ### GetCaptureModeRequest \{#get_capture_mode\}
 
@@ -215,7 +240,7 @@ Addressing: sim. No fields. Reply: `GetCaptureModeResponse` with `mode` (`Captur
 
 ### SetCaptureModeRequest \{#set_capture_mode\}
 
-Addressing: sim. Reply: none. Field `mode` (`CaptureMode`: `ALL_FRAMES`, `ON_MOVEMENT`, `ON_DEMAND`). Applies to every camera, including cameras added later. Errors: `unknown capture mode`. The behaviour of the modes is described in [Time and lockstep](../guide/concepts/time-and-lockstep.md#capture-modes).
+Addressing: sim. Reply: none. Field `mode` (`CaptureMode`: `ALL_FRAMES`, `ON_MOVEMENT`, `ON_DEMAND`). Applies to every camera, including cameras added later. `ON_MOVEMENT` is accepted as a legacy value but is **unimplemented** in current camera classes; do not use it. Errors: `unknown capture mode`. The behaviour of the modes is described in [Time and lockstep](../guide/concepts/time-and-lockstep.md#capture-modes).
 
 ### GetWorldOriginRequest \{#get_world_origin\}
 
@@ -228,9 +253,9 @@ Addressing: sim. No fields. Reply: `GetClassMapResponse`.
 | Response field | Type | Meaning |
 |---|---|---|
 | `classes` | `[ClassEntry]` | the semantic class hierarchy, ascending by `id` |
-| `hash` | `ulong` | hash over all ids and paths; compare it to detect a changed class map |
+| `hash` | `ulong` | hash of `id=path;` strings. It detects id/path changes but does **not** include `parent_id`, so a parent-only change leaves it unchanged |
 
-`ClassEntry`: `id` (`int`, the leaf id that segmentation and lidar label channels emit), `parent_id` (`int`, `0` at the root level), `path` (`string`, e.g. `vegetation/tree/conifer`). Collapse a leaf id through `parent_id` to the level a task needs. The vector is empty when the world has no segmentation tagger. See [Segmentation](../guide/sensors/segmentation.md).
+`ClassEntry`: `id` (`int`, the registered class id that segmentation and lidar label channels can emit, including an internal node selected by a rule or folder ancestor), `parent_id` (`int`, `0` at the root level), `path` (`string`, e.g. `vegetation/tree/conifer`). Collapse an id through `parent_id` to the level a task needs; already-shallower ids remain there. The vector is empty when the world has no segmentation tagger. See [Segmentation](../guide/sensors/segmentation.md).
 
 ## Scene editing
 
@@ -303,7 +328,7 @@ Addressing: sim. Reply: `ListAssetsResponse`.
 
 | Response field | Type | Meaning |
 |---|---|---|
-| `assets` | `[string]` | package paths usable as an `asset` in a scene YAML |
+| `assets` | `[string]` | Unreal package paths plus bare glTF filenames (without extension) found under the project's `FlightForge` model directory, all usable as scene-YAML `asset` names |
 | `truncated` | `bool` | `true` when more than 5000 assets matched and the list was cut |
 
 ## Library
@@ -345,7 +370,7 @@ Addressing: sim. Reply: `ListLibraryResponse`.
 |---|---|---|
 | `library` | `string` | the library the model belongs to |
 | `id` | `string` | model id within the library |
-| `spawn_name` | `string` | what the `asset` field of a scene YAML or `SpawnRobotRequest.name` takes |
+| `spawn_name` | `string` | what the `asset` field of a scene YAML takes. Not valid as `SpawnRobotRequest.name` |
 | `object_class` | `string` | semantic class |
 | `description` | `string` | free text |
 | `license` | `string` | licence of the model |
@@ -383,14 +408,16 @@ Addressing: sim. Reply: `GetDistanceBatchResponse`.
 |---|---|---|---|
 | `points` | `[Vec3f]` | m, ground frame | query points; 1 to 2 000 000 |
 | `max_radius` | `double` | m, `5` | search radius; must be greater than 0 |
-| `tolerance` | `double` | m, `0.001` | accuracy of the distance |
+| `tolerance` | `double` | m, `0.001` | requested accuracy, clamped to `[0.0001, max_radius]` |
 | `terrain_only` | `bool` | `false` | consider only the landscape and actors tagged as terrain |
 
 | Response field | Type | Meaning |
 |---|---|---|
-| `distances` | `[float]` | m, one per point in order: the distance to the nearest geometry, `max_radius` when nothing is nearer, 0 inside geometry |
+| `distances` | `[float]` | m, one per point in order: distance to the nearest non-robot collision geometry, `max_radius` when nothing is nearer, 0 inside geometry |
 
-Errors: `get_distance_batch needs 1 to 2000000 points and a positive max_radius`. The whole batch runs in one game-thread instruction, which can block the game thread for a long time for a large batch; the 30 s limit applies only to the instruction starting. See [World queries](../guide/worlds/world-queries.md).
+Every robot is ignored for both containment and surface searches, regardless of `terrain_only`.
+
+Errors: `get_distance_batch needs 1 to 2000000 points and a positive max_radius`. The comparison is only `max_radius <= 0`; NaN passes that validation and its resulting distances should not be used as a meaningful query. The whole batch runs in one game-thread instruction, which can block the game thread for a long time for a large batch; the 30 s limit applies only to the instruction starting. See [World queries](../guide/worlds/world-queries.md).
 
 ### GetSurfaceHeightRequest \{#get_surface_height\}
 
@@ -400,9 +427,28 @@ Addressing: sim. Reply: `GetSurfaceHeightResponse`. Added in API 1.1.
 |---|---|---|---|
 | `points` | `[Vec3]` | m, ground frame | one trace straight down from each point; a `NaN` z starts at the top of the world. At most 100 000 |
 | `ignore_robots` | `bool` | `true` | leave every robot out of the trace |
+| `robot_ids` | `[int]` | empty | one robot id per point (`-1` for none); that point's trace leaves out only its own robot and counts every other robot as surface. Overrides `ignore_robots`. Added in API 1.8 |
 
 | Response field | Type | Meaning |
 |---|---|---|
 | `heights` | `[double]` | m, the height of the first upward-facing surface below each point that blocks a robot's airframe, `NaN` where there is none |
 
-Geometry that a trace starts inside is skipped, and a `NaN` z starts at the top of the world, so a roof answers. Errors: `get_surface_height takes at most 100000 points, got N`. An empty `points` returns an empty `heights`. The batch costs one game-thread hop.
+Geometry that a trace starts inside is skipped, and a `NaN` z starts at the top of the world, so a roof answers. Errors: `get_surface_height takes at most 100000 points, got N`; with `robot_ids`, an unknown robot id, or a count that does not match `points`. An empty `points` returns an empty `heights`. The batch costs one game-thread hop.
+
+### GetViewportImageRequest \{#get_viewport_image\}
+
+Addressing: sim, with an optional `robot_id` and `sensor_id` in the envelope. Reply: `ViewportImageResponse`. Added in API 1.6. For look checks: it returns the main viewport's next frame.
+
+| Request field | Type | Default | Meaning |
+|---|---|---|---|
+| `view` | `int` | `0` | with a camera addressed: its stereo eye (`0` left) or fisheye face |
+| `release` | `bool` | `false` | give the viewport's view and the window size back to the game; returns no image |
+| `encoding` | `ImageEncoding` | server default | pixel format and compression of the image, as for the camera data ops |
+
+| Response field | Type | Meaning |
+|---|---|---|
+| `stamp` | `double` | s, simulated time |
+| `fov` | `double` | deg, horizontal |
+| `image` | `Image` | the frame |
+
+With `robot_id` and `sensor_id`, the viewport first takes that camera's pose, field of view and image size and keeps them until a request with `release = true`. Errors: `robot R has no camera S with view V`; `the main viewport is off (FlightForge.NoViewport 1)` when a camera is addressed on a simulator started without a viewport (see [`FlightForge.NoViewport`](../development/cvars.md)); `the viewport drew no frame at the camera's size within 10 s`.

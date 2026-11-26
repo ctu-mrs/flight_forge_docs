@@ -34,10 +34,10 @@ All world poses are in the **ground frame**:
 - metres,
 - origin on the floor under the level's start point.
 
-The origin is the level's PlayerStart tagged `UAV`, lowered by 0.9212 m so that z = 0 is the floor that PlayerStart stands on. Spawning a robot at z = 0 therefore puts it on the floor.
+The origin is the level's PlayerStart (the one tagged `UAV` when there are several), lowered by 0.9212 m so that z = 0 is the floor that PlayerStart stands on. Spawning a robot at z = 0 therefore puts it on the floor.
 
 :::note Custom worlds
-Give every level you build a PlayerStart with the tag `UAV`, standing on the floor where robots should start. Without it the engine falls back to another start point and the ground frame's origin is not where you expect it. See [Custom worlds](../worlds/custom-worlds.md).
+Give every level you build a PlayerStart standing on the floor where robots should start; if it has several, set the robots' one's **Player Start Tag** to `UAV`. Without any PlayerStart, FlightForge puts the ground-frame origin at the level origin `(0, 0, 0)` and logs a warning. See [Custom worlds](../worlds/custom-worlds.md).
 :::
 
 The ground frame is used by robot poses (`GetState`, `SetState`, `SpawnRobot`, trajectories), the lidar's `sensor_pose`, collision impact points, scene objects, and the world queries (`GetWorldMesh`, `GetDistanceBatch`, `GetSurfaceHeight`). A switch to another world defines a new ground frame for that world.
@@ -53,7 +53,7 @@ Unreal Engine itself works in centimetres in a left-handed frame (X forward, Y r
 | x | +X | +X / 100 |
 | y | +Y (right) | −Y / 100 (left) |
 | z | +Z | +Z / 100 |
-| Origin | level origin | `UAV` PlayerStart − 92.12 cm in Z |
+| Origin | level origin | PlayerStart (`UAV`-tagged first) − 92.12 cm in Z |
 | Quaternion `(x, y, z, w)` | `(qx, qy, qz, qw)` | `(−qx, qy, −qz, qw)` |
 | Roll, pitch, yaw | Unreal `FRotator` degrees | roll, −pitch, −yaw (then in radians) |
 
@@ -73,7 +73,7 @@ Robot links and the base follow [REP-103](https://www.ros.org/reps/rep-0103.html
 
 ## Sensor frames
 
-A sensor's mount pose is relative to the link it is attached to (or to the named mount, which is itself relative to a link). With an identity mount a sensor is aligned with its link.
+A sensor's mount pose is relative to the link it is attached to (or, in the reserved description model, to a named mount relative to that link). With an identity mount a sensor is aligned with its link. Current robots support sensors on `base_link` only and declare no named mounts.
 
 | Sensor | Frame of the data |
 |---|---|
@@ -99,7 +99,6 @@ Pixel rows are stored top row first. The principal point follows OpenCV's pixel-
 | RGB, stereo, fisheye | JPEG by default (quality 90); PNG or raw on request | Raw colour frames are `BGRA8` or `BGR8`. |
 | Depth | `MONO16`, uncompressed | millimetres |
 | Instance segmentation | `RGBA8`, always PNG | instance id = R + (G ≪ 8) + (B ≪ 16), 0 background; A is the class id |
-| Legacy segmentation | PNG | lossy codecs are never used for label images |
 
 ## Common mistakes
 

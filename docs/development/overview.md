@@ -89,10 +89,14 @@ The wire protocol's single source of truth: `flightforge.fbs` includes `common.f
 
 | Script | Purpose |
 |---|---|
+| `setup_unreal_project.py` | Sets up an existing UE 5.7 host project: plugin symlinks/copies, optional C++ scaffolding, server/render configuration, segmentation classes and cook rules. Supports `--dry-run`, `--install-deps` and `--build`; see [Set up an Unreal project](../guide/getting-started/unreal-project-setup.md). |
 | `generate_wire.sh` | Builds a pinned `flatc` (FlatBuffers 25.12.19) into `~/.cache/flightforge-flatc`, regenerates every binding from `schema/` and copies them into the plugin and the connector. With `FF_WIRE_CHECK=1` it only reports drift. |
-| `apply_engine_patch.py` | Exports seven Renderer declarations from a UE 5.7 source engine; see [Engine patch](./engine-patch.md). |
-| `audit_worlds.sh` | Runs the `FlightForge.Segmentation` automation tests on every world of a host project, one headless launch per map, and prints one summary line each. |
-| `sweep_sky.py`, `sweep_world_names.py` | Sweeps against a running simulator, run with `PYTHONPATH=<connector>/python`: weather and time of day on every world, and that every world name the clients know opens its level (the offline half also checks the C++ and Python world tables agree). |
+| `apply_engine_patch.py` | Patches a UE 5.7 source engine: Renderer exports for the Nanite id pass, Lumen view origins, a shared radiance cache and `r.Vulkan.GPUTimeoutSeconds`; see [Engine patch](./engine-patch.md). |
+| `audit_worlds.sh`, `audit_worlds.tsv` | Runs the `FlightForge.Segmentation` automation tests (`ClassCoverage`, `TraceDiff`) on every world of a host project, one headless launch per map, and prints one summary line each. The table holds per-world exclusions, game mode, rig pose and collision stand-ins; see [Testing](./testing.md). |
+| `bench_cameras.py` | Camera render cost per camera type and rig: GPU, render- and game-thread ms per frame, achieved Hz and lockstep real-time factor; also raw snapshots for image comparisons and a per-pass GPU breakdown. |
+| `look_compare.py` | Compares every colour camera view (rgb, both stereo eyes, the five fisheye faces) with the main viewport put on the same pose, field of view and size, per scalability level and world. |
+| `lumen_share.py` | Lumen memory and camera warm-up with per-camera Lumen scenes against the shared one. |
+| `sweep_sky.py`, `sweep_world_names.py` | Sweeps against a running simulator, run with `PYTHONPATH=<connector>/python`: weather and time of day on every world, and that every world `list_worlds` names (or the names you give) opens its level, is reported as current and takes a robot. |
 | `plan_folder_pass.py` | Proposes, from the latest class-audit CSVs, how to sort `/Game/Assets` into the folders the segmentation class tree derives classes from. Moves nothing. |
 
 ### patches/

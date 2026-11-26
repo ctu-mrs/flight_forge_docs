@@ -44,8 +44,7 @@ plugin; `config/hw_api.yaml` selects it as `hw_interface_plugin`. It reports the
   subscribe to by default. The plugin forwards a command to `/flightforge_simulator/<uav>/<command>` only while in
   offboard mode. To use another control input, enable it in both `inputs` of `hw_api.yaml` and `subscribers/` of the
   simulator configuration.
-- **Arming and offboard.** `arming` sets a flag. `offboard` is refused when the UAV is not armed or no command
-  arrived in the last `input_timeout` (1 s). Without commands for `input_timeout`, the plugin leaves offboard.
+- **Arming and offboard.** `arming` sets a flag. `offboard` is refused when the UAV is not armed or no ordinary command timestamp is recent enough under `input_timeout` (1 s). Without timestamped commands for that period, the plugin leaves offboard. **Current limitations:** feedforward callbacks do not refresh `last_cmd_time_`, so feedforward alone cannot reliably maintain offboard. The timestamp also starts at zero: enabling offboard during the first timeout interval at sim time zero can both admit an initial no-command request and prevent the later timeout from firing.
 - **State.** Odometry, IMU and the rangefinder reading come from `/flightforge_simulator/<uav>/odom`, `imu` and
   `rangefinder`. Position, orientation, velocity (in `<uav>/fcu`), angular velocity, odometry and ground truth are
   derived from the simulator's odometry; the plugin adds no noise. The `status` is `connected` once an
@@ -84,7 +83,7 @@ assuming a flat floor:
 2. After every simulation step, a background thread, on its own connection and at most once per step, sends one
    request for all UAVs: five downward traces at the centre and corners of each UAV's footprint (a square of
    half-side `arm_length`, yawed with the body, starting 5 cm above the gear's bottom). The highest surface hit is
-   that UAV's ground.
+   that UAV's ground. With FlightForge API 1.8 or newer each UAV's query leaves out only that UAV (`robot_ids` of [`GetSurfaceHeightRequest`](../../api/sim-ops.md#get_surface_height)), so it can land on another UAV or on a crashed one; against API 1.1 to 1.7 every robot is left out.
 3. The node sets each UAV's dynamics ground to that surface plus `clearance` (`setGroundZ`). The UAV therefore
    lands where its airframe touches: floors, boxes, rooftops, terrain. Where nothing is below, there is no ground.
 
@@ -95,18 +94,22 @@ Crash rules, with `collisions/enabled` and `collisions/crash` both `true`:
 - Any collision FlightForge reports other than a touch of the ground under the UAV (within 5 cm of the surface and
   no faster than `max_touchdown_speed`) crashes it. Without the ground from the simulator, any collision crashes it.
 
-A crashed UAV is no longer stepped; its dynamics stay stopped until the node restarts. The node logs `crashed at
-[x, y, z]` and the speed.
+A crash stops only that UAV. Its motors cut, it falls onto the surface below it (after hitting an obstacle, straight down beside it) and stays there on its landing gear; there is no restart. The simulation, the other UAVs and the crashed UAV's odometry keep running. A crash is reported three ways:
+
+- The node logs the reason, for example `hit an obstacle at [x, y, z] at <speed> m/s` or `hit the ground at <speed> m/s, faster than collisions/max_touchdown_speed`.
+- It latches `true` on `/flightforge_simulator/<uav>/crashed` and puts an `ERROR` status for that UAV on `/diagnostics` (the others stay `OK`). See [Topics and services](topics-and-services.md#diagnostics).
+- The hardware API plugin subscribes to that topic. A crashed UAV is reported disarmed and out of offboard, in mode `CRASHED`, and the plugin refuses to arm it again (`cannot arm, the UAV has crashed`), as a flight controller does after a crash.
+
+With `ground/enabled: false` a crashed UAV is no longer stepped, since it would fall for ever.
 
 `ground/from_simulator: false` uses the dynamics' flat ground at `ground/z`; `ground/enabled: false` removes the
 ground altogether. The surface query needs FlightForge API 1.1 or newer.
 
 :::note
-Setting the dynamics' ground from the simulator needs `UavSystemRos::setGroundZ()` in `mrs_multirotor_simulator`,
-which is not in an upstream release yet (TBD).
+The node calls `UavSystemRos::setGroundZ()`, and for crash handling `UavSystemRos::setState()`, in `mrs_multirotor_simulator`. The node's README says neither is upstream yet, so the node needs those source additions to compile; `ground/from_simulator: false` avoids the runtime surface query, not the compile-time dependency. See [Install](./install.md).
 :::
 
-The `individual_takeoff_platform` patch holds a UAV at its spawn height until total thrust passes 90 % of hover.
+The `individual_takeoff_platform` patch, on by default, holds a UAV at its spawn height until total thrust passes 90 % of hover, so a spawn above the ground is not a crash.
 
 ## Several UAVs
 
@@ -115,7 +118,7 @@ simulator, each with its own sensors; the same `sensors:` and `devices:` apply t
 `hw_api.launch.py uav_name:=<uav>` per UAV.
 
 - With more than one UAV, poses go to FlightForge in a single `SetStates` message per update.
-- `uavs_mutual_visibility` makes UAVs visible to each other's cameras and sensors and lets them collide.
+- `uavs_mutual_visibility` only partly controls inter-UAV visibility in current 1.x: disabling it affects robots spawned afterward, RGB cameras that already exist at that spawn, Pawn-channel collisions and lidar visibility. Other camera types and later-created RGB cameras still see UAVs, and re-enabling does not update existing robots. See [Mutual visibility](../../guide/concepts/robots.md#mutual-visibility).
 - The node uses several TCP connections to the one simulator port: one for world operations, one for poses so a
   lockstep `Step` never delays them, one for ground queries, and one per sensor so slow sensors do not block each
   other. Each sensor has a worker thread; a fetch that runs longer than 15 s logs a warning.
@@ -132,9 +135,12 @@ The node, not FlightForge, owns time in the ROS system:
   simulator's time dilation to match, so the simulator's clock follows the ROS rate. Once per second it matches
   the simulator's world time to the ROS clock to stamp frames.
 - `time_model: lockstep`: at start the node puts the simulator in lockstep with a fixed timestep and capture mode
-  `ON_DEMAND`. After each grid step it sends the poses, calls `Step`, fetches every due sensor and waits for them
-  before continuing. Frames are stamped with the step's ROS time. Results are repeatable; speed is limited by the
-  GPU. The grid is `max(1, floor(simulation_rate / max(fastest sensor rate, 30 Hz)))` simulation steps. See
+  `ON_DEMAND`. After each grid step it sends the poses, calls `Step` and fetches every due sensor. It waits up to
+  15 s for them, then warns and continues; busy sensors skip slots. Frames are stamped with the step's ROS time.
+  Scheduling is repeatable under normal completion, not arbitrary sensor output: ROS lidar noise is enabled and
+  randomly seeded by default, and the timeout path breaks repetition. Set `noise.enabled: false` for ideal clouds.
+  Rates above `simulation_rate` are not attainable because fetches occur at most once per dynamics step. Speed
+  is limited by the GPU. The grid is `max(1, floor(simulation_rate / max(fastest sensor rate, 30 Hz)))` simulation steps. See
   [Time, lockstep and capture rates](../../guide/concepts/time-and-lockstep.md#how-the-ros-node-schedules-sensors).
 - On start the node resets the simulator's time model (leaves lockstep, clears the fixed timestep) so a previous
   run's lockstep cannot freeze the world, and on shutdown it leaves lockstep and removes its robots.

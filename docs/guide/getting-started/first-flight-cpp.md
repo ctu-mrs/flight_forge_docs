@@ -42,6 +42,7 @@ target_link_libraries(first_flight PRIVATE flight_forge_connector)
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <numbers>
 #include <thread>
 
 #include <flight_forge_connector/robot_client.h>
@@ -64,15 +65,10 @@ int main() {
     return 1;
   }
 
-  // load a world; the reply comes before the level has loaded, so wait until it answers again
-  sim.SwitchWorld("warehouse");
-  std::this_thread::sleep_for(2s);
-  for (int i = 0; i < 120; ++i) {
-    const auto fps = sim.GetFps();
-    if (fps.ok && *fps > 0.0f) {
-      break;
-    }
-    std::this_thread::sleep_for(1s);
+  const auto world = sim.SwitchWorld("warehouse");  // returns once the new world ticks
+  if (!world.ok) {
+    std::cerr << "switch failed: " << world.error << std::endl;
+    return 1;
   }
 
   // an x500 quadrotor 1.5 m above the floor, facing +x
@@ -86,7 +82,7 @@ int main() {
   // 3 m forward while turning 90 degrees to the left, as 50 small teleports
   for (int i = 0; i <= 50; ++i) {
     const double s      = i / 50.0;
-    const auto   result = robot.SetPose(Pose::At(3.0 * s, 0.0, 1.5, M_PI / 2.0 * s), true);
+    const auto   result = robot.SetPose(Pose::At(3.0 * s, 0.0, 1.5, std::numbers::pi_v<double> / 2.0 * s), true);
     if (!result.ok) {
       std::cerr << "set_state failed: " << result.error << std::endl;
       return 1;
@@ -131,7 +127,7 @@ Build in Release: copying large frames in an unoptimised client can take longer 
 
 ## What happened
 
-- Every call returns a `Status` or an `Expected<T>`: check `.ok`, read `.error` on failure, and dereference (`*id`, `image->data`) for the value. The library does not throw.
+- Every simulator request returns a `Status` or an `Expected<T>`: check `.ok`, read `.error` on failure, and dereference (`*id`, `image->data`) for the value. Request failures are returned rather than thrown. Lifecycle and accessor methods have ordinary return types: for example `Connect()` returns `bool`, `Disconnect()` returns `void` and `Id()` returns `int`.
 - `SimulatorClient` and `RobotClient` share one `Connection`. A `RobotClient` addresses its robot by id; there is no per-robot port.
 - Positions and orientations are in the **ground frame**: metres, x forward, y left, z up from the floor under the level's start point. `Pose::At(x, y, z, yaw)` builds a pose with a yaw in radians. See [Frames and units](../concepts/frames-and-units.md).
 - FlightForge has no dynamics: `SetPose` teleports the robot. With collision checks on, the robot sweeps from its old pose to the new one and stops at the first obstacle (`hit`, `impact_point`).

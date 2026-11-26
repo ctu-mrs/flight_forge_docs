@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 The stereo camera (`SensorType.STEREO_CAMERA`, id 5) is two pinhole cameras rendered on the same tick and returned together in one message with one stamp. The two eyes share resolution, field of view, intrinsics and distortion; each has its own mount, so any baseline and any relative rotation can be modelled.
 
+![Left and right images of a stereo pair, slightly offset horizontally.](/img/shots/stereo-pair.jpg)
+
+*Stereo camera pair in erding_airbase at 15:30, HIGH quality, 960x540 per eye, 90 degree field of view, eyes at y = +0.06 m and y = -0.06 m (0.12 m baseline).*
+
 :::warning A new stereo camera has a baseline of 0
 Both eyes of a freshly created stereo camera sit at the same default mount, (0.25, 0, 0) m. Set `mount_left` and `mount_right` before using it, or add it through a [device](./devices.md) such as `realsense_d435i`, which places the eyes for you.
 :::
@@ -103,7 +107,7 @@ Publishes `/<uav>/stereo_<i>/left/image_raw`, `right/image_raw`, `left/camera_in
 
 ## Performance
 
-Two full scene renders per frame, roughly twice the cost of one RGB camera of the same resolution.
+Two full scene renders per frame, roughly twice the cost of one RGB camera of the same resolution. The look and render resolution follow the viewport like the RGB camera's, see [Look](./rgb-camera.md#look).
 
 ## Limitations
 

@@ -60,14 +60,14 @@ All under `mrs_uav_flightforge_simulator:`.
 |---|---|---|
 | `simulator_ip` | a remote address in the shipped file | Host of the FlightForge simulator. Set `"localhost"` for a local one. Must not be empty. |
 | `simulator_port` | `8600` | TCP port. Must be 1 to 65535. |
-| `world_name` | `"valley"` | Level to switch to at start. One of the friendly names `valley`, `forest`, `infinite_forest`, `warehouse`, `cave`, `erding_airbase`, `temesvar`, `electric_towers`, `race_1`, `race_2`, `race_3`, `industrial_warehouse`, `service_tunnel`, `dead_spruce_forest`, `mala_skala`, `kayenta_mine`, `sprind_lab`. An unknown name lists the known ones and exits. Which of these exist depends on the simulator build; see [Built-in worlds](../../guide/worlds/built-in-worlds.md). |
+| `world_name` | `"valley"` | World to switch to at start: a name from the simulator's [`ListWorlds`](../../api/sim-ops.md#list_worlds), a package path, or a map name that is unique ignoring case. Empty or `"current"` (case-sensitive) skips the switch and keeps whatever world the simulator has loaded; the node first waits up to 30 minutes for the simulator to finish loading a world. A failed switch (an unknown name included) logs the worlds the build offers and exits. The shipped file sets `"valley"`. Needs API 1.7 or newer. See [Built-in worlds](../../guide/worlds/built-in-worlds.md). |
 | `graphics_settings` | `"low"` | `low`, `medium`, `high`, `epic` or `cinematic` (case-insensitive). |
 | `weather_type` | `"cloudy"` | `sunny`, `cloudy`, `foggy`, `rain`, `rain_light`, `rain_thunderstorm`, `sand_dust_calm`, `sand_dust_storm`, `snow`, `snow_blizzards` or `overcast` (case-insensitive). See [Weather and daytime](../../guide/worlds/weather-and-daytime.md). |
-| `daytime/hour`, `daytime/minute` | 18, 25 | Time of day set at start. A world without a sky system logs a warning and keeps its own lighting. |
+| `daytime/hour`, `daytime/minute` | 18, 25 | Time of day set at start: hour 0–23, minute 0–59. Invalid values or a rejected sky operation only log a warning; startup continues with the existing lighting. |
 | `uavs_mutual_visibility` | `true` | Whether UAVs see (and collide with) each other. |
 | `forest_density` | 6 | `infinite_forest` only: 1 (dense) to 10 (sparse). |
 | `forest_hilly_level` | 3 | `infinite_forest` only: 1 (flat) to 5 (most hilly). |
-| `scene_files` | `[]` | YAML scene files placed at start, in the ground frame, with z = 0 on the floor unless the file sets its own `frame`. Relative paths start from the launch directory. Objects placed earlier are removed first, so a restart does not double them. Format: [Scene YAML](../../api/scene-yaml.md). |
+| `scene_files` | `[]` | YAML scene files placed at start, in the ground frame, with z = 0 on the floor unless the file sets its own `frame`. Relative paths start from the launch directory. Removal of previously spawned objects is requested first, but its return status is ignored, so a failed removal can leave duplicates. Format: [Scene YAML](../../api/scene-yaml.md). |
 | `libraries` | `[]` | Object libraries loaded on the simulator's machine before the scenes, each a manifest or a directory of `.glb` files. Scenes name their objects `lib:<library>/<id>`. See [Object library](../../guide/worlds/object-library.md). |
 
 ### Time
@@ -75,8 +75,8 @@ All under `mrs_uav_flightforge_simulator:`.
 | Parameter | Default | Meaning |
 |---|---|---|
 | `time_model` | `"free_running"` | `free_running` or `lockstep`; anything else exits. See [Time, lockstep and capture rates](../../guide/concepts/time-and-lockstep.md#how-the-ros-node-schedules-sensors). |
-| `simulation_rate` | 100.0 Hz | Rate of one dynamics step. |
-| `clock_rate` | 400.0 Hz | Rate at which `/clock` ticks. Must be at least `simulation_rate`, and in lockstep a whole multiple of it, or the node exits. |
+| `simulation_rate` | 100.0 Hz | Rate of one dynamics step and the upper bound on each sensor/device publish rate. Not locally checked for positivity; use a positive value. |
+| `clock_rate` | 400.0 Hz | Rate at which `/clock` ticks. Must be at least `simulation_rate`, and in lockstep a whole multiple of it, or the node exits. Not separately checked for positivity; use a positive value. |
 | `sim_time_from_wall_time` | `true` | `true` starts the simulated clock at the current time of the node's clock; `false` starts it at 0. |
 
 ### Run-time parameters
@@ -103,7 +103,7 @@ Top-level keys.
 | `ground/enabled` | `true` | The UAV cannot sink below the ground. `false` removes the ground altogether (and with it `ground/from_simulator`). |
 | `ground/from_simulator` | `true` | The ground under each UAV is the highest surface FlightForge reports below the centre and corners of its footprint (a square of half-side `arm_length`), queried at most once per simulation step. Needs API 1.1 or newer. See [Using the MRS UAV System](mrs-uav-system.md#ground-landing-and-crashes). |
 | `ground/z` | 0.0 m | The flat ground height used when `from_simulator` is `false`. |
-| `individual_takeoff_platform/enabled` | `true` | A temporary patch of ground is placed under the spawn point until total thrust passes 90 % of hover thrust. With the ground from the simulator it only matters for a spawn in the air. |
+| `individual_takeoff_platform/enabled` | `true` | On by default. A temporary patch of ground is placed under the spawn point until total thrust passes 90 % of hover thrust, so a spawn above the ground is not a crash. With the ground from the simulator it only matters for a spawn in the air. |
 | `randomization/enabled` | `false` | Adds a random offset to each UAV's spawn point and a random heading in plus or minus 3.14 rad. |
 | `randomization/bounds/x`, `y`, `z` | 15.0 m each | Half-widths of the spawn offset. |
 
@@ -116,7 +116,7 @@ Top-level keys read by the embedded multirotor model.
 | `g` | 9.81 | Gravity, m/s^2. |
 | `iterate_without_input` | `true` | Keep stepping the model while no command has arrived. |
 | `input_timeout` | 1.0 s | Without a command for this long the input is dropped. |
-| `subscribers/<command>/enabled` | only `attitude_rate_cmd` is `true` | Which command topics the dynamics subscribe to on `/flightforge_simulator/<uav>/`: `tracker_cmd`, `position_cmd`, `velocity_hdg_cmd`, `velocity_hdg_rate_cmd`, `acceleration_hdg_cmd`, `acceleration_hdg_rate_cmd`, `attitude_cmd`, `attitude_rate_cmd`, `control_group_cmd`, `actuators_group_cmd`. Must match `inputs` of `hw_api.yaml`. |
+| `subscribers/<command>/enabled` | only `attitude_rate_cmd` is `true` | Which command topics the dynamics subscribe to on `/flightforge_simulator/<uav>/`: `tracker_cmd`, `position_cmd`, `velocity_hdg_cmd`, `velocity_hdg_rate_cmd`, `acceleration_hdg_cmd`, `acceleration_hdg_rate_cmd`, `attitude_cmd`, `attitude_rate_cmd`, `control_group_cmd`, `actuators_group_cmd`. Must match `inputs` of `hw_api.yaml`. Note that the YAML key is `actuators_group_cmd`, but its command topic is `actuators_cmd`. |
 | `publishers/odometry/enabled`, `publishers/imu/enabled`, `publishers/rangefinder/enabled` | `true` | Which of `odom`, `imu`, `rangefinder` the dynamics publish. |
 | `frames/world/name` | `"simulator_origin"` | World frame name of odometry and the pose array. |
 | `frames/world/prefix_with_uav_name` | `false` | Prefix it with `<uav>/`. |
@@ -134,6 +134,8 @@ Under `mrs_uav_flightforge_simulator/sensors:` there is one block per sensor typ
 - `default`: the values every instance starts from.
 - `sensor_<i>` (`i` from 0 to `n_sensors - 1`): overrides of any key of `default` for that instance.
 
+`rgb_segmented` is still accepted, but FlightForge retired the legacy segmentation camera in API 1.5: the node logs a warning and skips every `rgb_segmented` camera. Use `instance_seg`.
+
 ```yaml
 sensors:
   rgb:
@@ -142,20 +144,22 @@ sensors:
 ```
 
 An unknown sensor type, a `sensor_<i>` outside the count, or a key that is not in the type's `default` stops the
-node with a message naming the offending path. Rates, sizes, field of view, baseline, beam length and the event
-thresholds must be positive. Topics are `/<uav>/<type>_<i>/...` and TF frames `<uav>/<type>_<i>` (see
-[Topics and services](topics-and-services.md)).
+node with a message naming the offending path. Counts must be nonnegative and lidar ray counts positive. Rates, sizes, camera/fisheye/stereo/event FOV, baseline, beam length and event thresholds must be positive. Lidar FOV angles, motion-blur ranges, `lens_model`, and noise deviations/slopes are **not locally validated**; the simulator may reject some invalid values later. No sensor/device can publish faster than `simulation_rate`. Topics are `/<uav>/<type>_<i>/...` and TF frames `<uav>/<type>_<i>` (see [Topics and services](topics-and-services.md)).
+
+:::note Partial high-priority `default` blocks
+The key validator uses only the highest-priority `default` block as its schema. If a custom `default` is partial, a `sensor_<i>` key inherited from the shipped lower-priority default can be rejected even though value merging itself supports per-key fallback. Include the complete default block when relying on per-instance overrides.
+:::
 
 Common keys: `rate` (Hz, the rate at which the node publishes; cameras also render at it, as `capture_rate`),
 `offset` (`x`, `y`, `z`, m, relative to `<uav>/fcu`, x forward, y left, z up) and `rotation` (`roll`, `pitch`,
 `yaw`, degrees).
 
-### Cameras: `rgb`, `rgb_segmented`, `depth`, `instance_seg`
+### Cameras: `rgb`, `depth`, `instance_seg`
 
-Output: `rgb` is `bgr8`; `rgb_segmented` is `bgr8` colours; `depth` is `16UC1` millimetres; `instance_seg` is
+Output: `rgb` is `bgr8`; `depth` is `16UC1` millimetres; `instance_seg` is
 `32SC1` instance ids.
 
-| Key | `rgb` default | `rgb_segmented`, `depth`, `instance_seg` default | Meaning |
+| Key | `rgb` default | `depth`, `instance_seg` default | Meaning |
 |---|---|---|---|
 | `rate` | 30.0 | 5.0 | Hz |
 | `width`, `height` | 640, 480 | 640, 480 | px |
@@ -166,8 +170,8 @@ Output: `rgb` is `bgr8`; `rgb_segmented` is `bgr8` colours; `depth` is `16UC1` m
 | `enable_temporal_aa` | `true` | `true` | |
 | `enable_raytracing` | `true` | `true` | |
 | `enable_motion_blur` | `true` | `false` | |
-| `motion_blur_amount` | 0.5 | 0.5 | 0.0 to 1.0 |
-| `motion_blur_distortion` | 50.0 | 50.0 | 0 to 100 |
+| `motion_blur_amount` | 0.5 | 0.5 | nominally 0.0 to 1.0; not locally validated |
+| `motion_blur_distortion` | 50.0 | 50.0 | nominally 0 to 100; not locally validated |
 
 The render settings reach the simulator's camera config; see [RGB camera](../../guide/sensors/rgb-camera.md),
 [Depth camera](../../guide/sensors/depth-camera.md) and [Segmentation](../../guide/sensors/segmentation.md).
@@ -179,7 +183,7 @@ The render settings reach the simulator's camera config; see [RGB camera](../../
 | `rate` | 10.0 | Hz |
 | `width`, `height` | 640, 640 | px |
 | `fov` | 180.0 | degrees |
-| `lens_model` | 0 | 0 equidistant, 1 equisolid, 2 stereographic, 3 Kannala-Brandt |
+| `lens_model` | 0 | 0 equidistant, 1 equisolid, 2 stereographic, 3 Kannala-Brandt; not locally validated |
 | `full_frame` | `false` | |
 | `offset` | `{x: 0.1, y: 0, z: 0}` | m |
 | `rotation` | all 0 | degrees |
@@ -221,6 +225,7 @@ The camera uses simulated time. See [Event camera](../../guide/sensors/event-cam
 | `rate` | 10.0 | Hz, the scan rate |
 | `livox` | `false` | Use a non-repetitive Livox pattern instead of the raster grid |
 | `livox_sensor` | `"mid360"` | `mid360` or `avia`, when `livox` is `true` |
+| `backend` | `"auto"` | `auto`, `cpu` or `gpu`; anything else fails the start. `auto` is the GPU when the simulator has hardware ray tracing, else the CPU; `gpu` traces visible geometry and needs `r.RayTracing` in the simulator. Passed to the simulator as the lidar's `backend`; see [`SetLidarConfigRequest`](../../api/sensor-ops.md#set_lidar_config). Needs API 1.4 or newer. |
 | `intensity` | `false` | Add an `intensity` field (the hit material's class) |
 | `labels` | `false` | Add `class_id` and `instance_id` fields |
 | `publish_free` | `true` | Also publish the unit directions of rays without a return on `points_free` |
@@ -235,7 +240,7 @@ The camera uses simulated time. See [Event camera](../../guide/sensors/event-cam
 | `noise/std_slope` | 0.2 | Dimensionless |
 
 The noise is Gaussian on the range with a standard deviation of `std_at_1m * std_slope * range`, so it grows
-linearly with distance. `points_free` stays empty for a Livox scan, which has no beam grid. See [Lidar](../../guide/sensors/lidar.md).
+linearly with distance. Noise is enabled by default and its generator is seeded from `std::random_device`; set `noise.enabled: false` for repeatable lockstep clouds. No seed parameter or local deviation/slope validation exists. `points_free` stays empty for a Livox scan, which has no beam grid. See [Lidar](../../guide/sensors/lidar.md).
 
 ### `rangefinder`
 
@@ -262,7 +267,7 @@ devices:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `type` | `""` | Required. `livox_mid360`, `livox_avia`, `ouster_os0_32`, `ouster_os1_64`, `odin1` or `realsense_d435i`. An unknown name lists what the simulator has. |
+| `type` | `""` | Required. Any simulator device whose returned roles are supported: examples include `livox_mid360`, `livox_avia`, `ouster_os0_32`, `ouster_os1_64`, `odin1`, `realsense_d435i` and `fisheye_220`. An unknown name lists what the simulator has. |
 | `camera_rate` | 30.0 | Hz, for the device's cameras (positive) |
 | `lidar_rate` | 0.0 | Hz; 0 keeps the device's own rate |
 | `show_mesh` | `true` | Render the device's housing |
@@ -274,8 +279,7 @@ devices:
 
 A device publishes one topic set per role it provides (`lidar`, `rgb`, `stereo`, `fisheye`); a device with any
 other sensor type fails the start. Roles per device: the Livox and Ouster models `lidar`; `odin1` `lidar` and
-`fisheye`; `realsense_d435i` `stereo` and `rgb`. The `k` in the topic counts devices of the same type. Device
-cameras run at `camera_rate`, and that rate also counts towards the lockstep grid.
+`fisheye`; `realsense_d435i` `stereo` and `rgb`; `fisheye_220` `fisheye`. The `k` in the topic counts devices of the same type. Device cameras run at `camera_rate`, and that rate also counts towards the lockstep grid. Device/sensor rates above `simulation_rate` are silently capped by once-per-step dispatch.
 
 ## `hw_api.yaml`
 

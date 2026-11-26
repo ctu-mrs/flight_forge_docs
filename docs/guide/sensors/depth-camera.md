@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 The depth camera (`SensorType.DEPTH_CAMERA`, id 9) renders Unreal's scene depth through a pinhole camera and returns it as a 16-bit image in **millimetres**, the convention of Kinect- and RealSense-style drivers. It is ideal, noise-free depth: there is no stereo matching, time-of-flight or speckle model.
 
+![Depth image in the turbo colormap with a colour bar in metres.](/img/shots/depth.png)
+
+*Depth camera frame in erding_airbase at 15:30, 1280x720, 90 degrees, turbo colormap from 5 to 60 m, sky masked and cropped to the horizon.*
+
 ## Configuration
 
 The depth camera uses the RGB camera's config table (`RgbCameraConfig`) through `get_rgb_camera_config`/`set_rgb_camera_config` **with the depth camera's `sensor_id`**. Without an id those ops go to the RGB camera instead.

@@ -49,7 +49,8 @@ command prints `ok` or `error: ...`.
 | `6` | `GetFps` and `GetTime`: frame rate, simulated time and time dilation |
 | `7 [ID]` | `SetWeather` with the `wire::Weather` value (0 sunny, 1 cloudy, 2 foggy, ...) |
 | `8 [HOUR] [MINUTE]` | `SetDaytime` (default 12 0) |
-| `9 [LEVEL]` | `SwitchWorld`; a friendly name from `WorldName::Name2Level()` or a level name |
+| `9 [NAME]` | `SwitchWorld`; a name printed by `l` or a package path |
+| `l` | `ListWorlds`: prints each world name, marking the loaded one `(loaded)` |
 | `a [QUALITY]` | `SetGraphicsSettings`: 0 low to 4 cinematic (default 2) |
 | `b [0 or 1]` | `SetMutualVisibility` |
 | `c [PATH]` | `SpawnObjectsFromYaml` with the file at `PATH`; prints object ids. See [Scene YAML](../../api/scene-yaml.md) |
@@ -75,7 +76,7 @@ Opens its own connection for one robot (the id printed by `debug_game_mode_cli` 
 | `5` | `GetLidarConfig` |
 | `6` | `GetRgbCameraConfig` |
 | `7` | `GetRangefinderData` |
-| `8` | `GetRgbSegCameraData` |
+| `8` | `GetInstanceSegData` |
 | `9` | `GetCameraInfo`: every camera's size and intrinsics |
 | `a` | `ListSensors` |
 | `b [RAD/S ...]` | `SetJointVelocities` |
@@ -86,26 +87,25 @@ Sensor commands address the robot's first sensor of the type, which is created o
 ## capture_all
 
 ```bash
-./build/examples/cli/capture_all [output_dir]
+mkdir -p /tmp/frames  # capture_all does not create its output directory
+./build/examples/cli/capture_all /tmp/frames
+# or: ./build/examples/cli/capture_all [existing_output_dir]
 ```
 
 Spawns an `x500` labelled `capture_all` at `(0, 0, 2)`, reads one frame from every camera type, writes each as a
-PNG into `output_dir` (default `.`) and removes the robot. Colour cameras are requested uncompressed. Depth,
-instance ids and events are colourised so they can be eyeballed.
+PNG into `output_dir` (default `.`) and removes the robot. **The output directory must already exist.** The tool explicitly requests raw output for RGB, stereo and fisheye; instance segmentation is decoded from its compressed PNG. Depth, instance ids and events are colourised so they can be eyeballed.
 
 | File | Source |
 |---|---|
 | `rgb.png` | RGB camera |
 | `stereo_left.png`, `stereo_right.png` | Stereo camera |
 | `fisheye.png` | Fisheye camera |
-| `segmentation.png` | Semantic segmentation camera |
 | `instances.png` | Instance segmentation (hashed colour per id, black for background) |
-| `depth.png` | Depth camera, blue near to red far |
+| `depth.png` | Depth camera, red near to blue far |
 | `events.png` | Event camera: red brighter, blue darker, from a short yaw sweep |
 
 The tool links [fpng](https://github.com/richgel999/fpng) for encoding (fetched by `gitman install`) and uses
-`stb_image` to decode the instance PNG. A camera that errors is skipped silently, so a missing file
-means that sensor returned nothing.
+`stb_image` to decode the instance PNG. Sensor failures and undecodable instance frames are skipped. PNG open/write failures are reported as `could not write ...`; they do not by themselves make the process return nonzero.
 
 ## profile_sensors
 
@@ -115,7 +115,7 @@ means that sensor returned nothing.
 
 Spawns an `x500`, then calls each of these 20 times after one warm-up and prints the median and 90th percentile
 latency in milliseconds, marking rows that returned errors: `ping`, `get_state`, `set_state`, `rgb jpeg`, `rgb raw`,
-`stereo`, `fisheye`, `depth`, `segmentation`, `instances`, `events`, `lidar`, `lidar + channels`, `rangefinder`.
+`stereo`, `fisheye`, `depth`, `instances`, `events`, `lidar`, `lidar + channels`, `rangefinder`.
 It measures the path a real C++ client takes, including copying the payload. Build in `Release`, as an
 unoptimised build dominates the numbers (see [Performance](../../guide/performance.md)). The robot is removed at
 the end.

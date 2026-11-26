@@ -5,8 +5,7 @@ sidebar_position: 4
 
 Names below use `<uav>` for a name from `uav_names` and `<i>` for a sensor index. The simulator node is
 `/flightforge_simulator`. Every stamp is simulated time, the same clock the node publishes on `/clock`. Sensor
-rates are in simulated time; with `time_model: lockstep` they are exact on average, with `free_running` they are
-what the simulator's frame rate allows. Frames and units: [Frames and units](../../guide/concepts/frames-and-units.md).
+rates are in simulated time. With `time_model: lockstep` attainable rates hold on average after completed fetches; **no sensor or device can be dispatched faster than `simulation_rate`**. A fetch barrier waits at most 15 s, then warns and the busy sensor skips slots. With `free_running`, rates are what the simulator's frame rate allows. ROS lidar range noise is random and enabled by default, so lockstep scheduling alone does not guarantee identical clouds. Frames and units: [Frames and units](../../guide/concepts/frames-and-units.md).
 
 ## Clock and poses
 
@@ -25,7 +24,14 @@ Published and subscribed by the embedded MRS multirotor model, on the node's nam
 | `/flightforge_simulator/<uav>/odom` | `nav_msgs/Odometry` | published, every simulation step | Pose in `simulator_origin`, velocity in `<uav>/fcu`; child frame `<uav>/fcu`. |
 | `/flightforge_simulator/<uav>/imu` | `sensor_msgs/Imu` | published, every simulation step | Frame `<uav>/fcu`. |
 | `/flightforge_simulator/<uav>/rangefinder` | `sensor_msgs/Range` | published, every simulation step | Height over the model's ground (see [ground](mrs-uav-system.md#ground-landing-and-crashes)), frame `<uav>/garmin`. Not the FlightForge rangefinder sensor. |
+| `/flightforge_simulator/<uav>/crashed` | `std_msgs/Bool` | published, latched | `true` once the UAV has crashed; `false` at start. See [crashes](mrs-uav-system.md#ground-landing-and-crashes). |
 | `/flightforge_simulator/<uav>/attitude_rate_cmd` | `mrs_msgs/HwApiAttitudeRateCmd` | subscribed | The default command input. Other `..._cmd` topics (`actuators_cmd`, `control_group_cmd`, `attitude_cmd`, `acceleration_hdg_rate_cmd`, `acceleration_hdg_cmd`, `velocity_hdg_rate_cmd`, `velocity_hdg_cmd`, `position_cmd`, `tracker_cmd`) exist only when enabled under `subscribers/` (see [Configuration](configuration.md)). |
+
+## Diagnostics
+
+| Topic | Type | Rate | Content |
+|---|---|---|---|
+| `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz, and at once on a crash | One status per UAV, named `flightforge_simulator: <uav>`, with the key `crashed`. Level `OK` and message `ok`, or `ERROR` and `crashed: <reason>`. |
 
 ## Sensor topics
 
@@ -35,7 +41,6 @@ z forward, x right, y down, so a camera mounted with `rotation: 0` looks along t
 | Sensor | Topics | Type | `frame_id` | Rate |
 |---|---|---|---|---|
 | `rgb` | `/<uav>/rgb_<i>/image_raw`, `/<uav>/rgb_<i>/camera_info` | `sensor_msgs/Image` (`bgr8`), `sensor_msgs/CameraInfo` | `<uav>/rgb_<i>` | `rate` |
-| `rgb_segmented` | `/<uav>/rgb_segmented_<i>/image_raw`, `.../camera_info` | `Image` (`bgr8`, class colours), `CameraInfo` | `<uav>/rgb_segmented_<i>` | `rate` |
 | `depth` | `/<uav>/depth_<i>/image_raw`, `.../camera_info` | `Image` (`16UC1`, millimetres; 0 invalid or too close, 65535 clamped), `CameraInfo` | `<uav>/depth_<i>` | `rate` |
 | `instance_seg` | `/<uav>/instance_seg_<i>/image_raw`, `.../camera_info`, `.../labels` | `Image` (`32SC1`), `CameraInfo`, `mrs_uav_flightforge_simulator/msg/InstanceMap` | `<uav>/instance_seg_<i>` | `rate` |
 | `fisheye` | `/<uav>/fisheye_<i>/image_raw`, `.../camera_info` | `Image` (`bgr8`), `CameraInfo` | `<uav>/fisheye_<i>` | `rate` |
@@ -93,7 +98,7 @@ The plugin itself subscribes to `/flightforge_simulator/<uav>/odom`, `imu` and `
 | `/flightforge_simulator/<uav>/set_mass` | `mrs_msgs/srv/Float64Srv` | multirotor model | Sets the UAV's mass (`value`). |
 | `/flightforge_simulator/<uav>/set_ground_z` | `mrs_msgs/srv/Float64Srv` | multirotor model | Sets the height of the UAV's flat ground, m (`value`). |
 | `/<uav>/hw_api/arming` | `std_srvs/srv/SetBool` | MRS hardware API | Arms (`true`) or disarms the simulated UAV. |
-| `/<uav>/hw_api/offboard` | `std_srvs/srv/Trigger` | MRS hardware API | Switches to offboard; refused when not armed or when no command has arrived within `input_timeout`. |
+| `/<uav>/hw_api/offboard` | `std_srvs/srv/Trigger` | MRS hardware API | Switches to offboard subject to arming/input timeout. Current limitation: feedforward does not refresh the command timestamp, and a zero timestamp at sim time zero has an input-timeout edge case; see [Hardware API](mrs-uav-system.md#the-hardware-api-plugin). |
 
 The package also defines `mrs_uav_flightforge_simulator/srv/SetOrientation` (request
 `geometry_msgs/QuaternionStamped quaternion`, response `bool success`, `string message`) but the node does not

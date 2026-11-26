@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 Sensors are attached to a [robot](../concepts/robots.md) and read over the wire with per-type ops. A robot can carry any number of sensors of any type; each gets a `sensor_id`. Preconfigured real-world sensor rigs (a RealSense, a Livox Mid-360, ...) are added in one call as [devices](./devices.md).
 
+![RGB, depth, instance segmentation, fisheye, stereo and lidar views of the same scene.](/img/shots/sensors-overview.jpg)
+
+*One x500 pose in erding_airbase at 15:30 (60, 60, 8 m, yaw 3.14, pitch 0.2 rad), HIGH quality, ON_DEMAND capture: RGB, depth and instance segmentation 1280x720 at 90 degrees (depth cropped to the horizon), fisheye 720x720 at 180 degrees, stereo left eye 960x540 with a 0.12 m baseline, and a 2048x128 raster lidar (range 80 m) coloured by height.*
+
 ## Sensor types
 
 | `SensorType` | Id | Simulates | Read op | Config op | Page |
@@ -15,14 +19,13 @@ Sensors are attached to a [robot](../concepts/robots.md) and read over the wire 
 | `RGB_CAMERA` | 0 | Colour pinhole camera with optional distortion, noise, rolling shutter | `get_rgb_camera_data` | `get/set_rgb_camera_config` | [RGB camera](./rgb-camera.md) |
 | `LIDAR` | 1 | Raster (spinning) lidar, or a Livox non-repetitive pattern | `get_lidar_scan` | `get/set_lidar_config` | [Lidar](./lidar.md) |
 | `RANGEFINDER` | 2 | Single-beam range sensor | `get_rangefinder_data` | none | [Rangefinder](./rangefinder.md) |
-| `RGB_SEG_CAMERA` | 4 | Legacy stencil segmentation camera | `get_rgb_seg_camera_data` | rgb config | [Segmentation](./segmentation.md) |
 | `STEREO_CAMERA` | 5 | Two synchronised pinhole cameras | `get_stereo_camera_data` | `get/set_stereo_camera_config` | [Stereo camera](./stereo-camera.md) |
 | `EVENT_CAMERA` | 6 | Event (DVS) camera, GPU pixel model | `get_event_camera_data` | `get/set_event_camera_config` | [Event camera](./event-camera.md) |
 | `FISHEYE_CAMERA` | 7 | Wide-angle camera up to 220°, four lens models | `get_fisheye_camera_data` | `get/set_fisheye_camera_config` | [Fisheye camera](./fisheye-camera.md) |
 | `INSTANCE_SEG_CAMERA` | 8 | Per-pixel instance and class ids | `get_instance_seg_data`, `get_instance_seg_map` | rgb config | [Segmentation](./segmentation.md) |
 | `DEPTH_CAMERA` | 9 | Depth image, uint16 millimetres | `get_depth_camera_data` | rgb config | [Depth camera](./depth-camera.md) |
 
-Id 3 is retired (it was a separate Livox type; Livox is now `LidarConfig.livox`). The depth, instance-segmentation and legacy segmentation cameras have no config table of their own: they use the RGB camera's (`RgbCameraConfig`), addressed by their `sensor_id`. Wire details for every op are in [sensor ops](../../api/sensor-ops.md).
+Ids 3 and 4 are retired (3 was a separate Livox type, now `LidarConfig.livox`; 4 was the legacy stencil segmentation camera, removed in 1.5). The depth and instance-segmentation cameras have no config table of their own: they use the RGB camera's (`RgbCameraConfig`), addressed by their `sensor_id`. Wire details for every op are in [sensor ops](../../api/sensor-ops.md).
 
 ## Adding, listing and removing
 
@@ -38,7 +41,7 @@ Id 3 is retired (it was a separate Livox type; Livox is now `LidarConfig.livox`)
 
 Every sensor op is a robot op plus an optional `sensor_id`:
 
-- **With `sensor_id`**, the op goes to that sensor. Data ops must match the sensor's type (the lidar op also serves a Livox lidar); the RGB config ops also accept a depth, instance-segmentation or legacy segmentation camera.
+- **With `sensor_id`**, the op goes to that sensor. Data ops must match the sensor's type (the lidar op also serves a Livox lidar); the RGB config ops also accept a depth or instance-segmentation camera.
 - **Without `sensor_id`** (`-1` in the Python and C++ clients), the op goes to the robot's **default sensor of that type**: the first one created. If the robot has none, the simulator **creates one on the spot** with default settings.
 
 So a freshly spawned robot has **no sensors** — `list_sensors` and `get_camera_info` return nothing — and the first `get_rgb_camera_data` without an id creates an RGB camera at its default mount. Ids are per robot, start at 0 and are never reused.
@@ -101,7 +104,7 @@ mrs_uav_flightforge_simulator:
         rotation: {roll: 0.0, pitch: 0.0, yaw: 0.0}   # deg
 ```
 
-Type keys: `rgb`, `rgb_segmented`, `depth`, `instance_seg`, `fisheye`, `stereo`, `event`, `lidar`, `rangefinder`. See [ROS configuration](../../clients/ros/configuration.md) and [topics](../../clients/ros/topics-and-services.md).
+Type keys: `rgb`, `depth`, `instance_seg`, `fisheye`, `stereo`, `event`, `lidar`, `rangefinder`. See [ROS configuration](../../clients/ros/configuration.md) and [topics](../../clients/ros/topics-and-services.md).
 
 </TabItem>
 </Tabs>
@@ -113,14 +116,13 @@ Type keys: `rgb`, `rgb_segmented`, `depth`, `instance_seg`, `fisheye`, `stereo`,
 | RGB | 640 × 480 | 90° horizontal | (0.25, 0, 0) | `capture_rate` 30 Hz |
 | Depth | 640 × 480 | 90° | (0, 0, 0) | 30 Hz |
 | Instance segmentation | 640 × 480 | 90° | (0.25, 0, 0) | 30 Hz |
-| Legacy segmentation | 640 × 480 | 90° | (0, 0, 0) | 30 Hz |
 | Stereo | 640 × 480 per eye | 90° | both eyes at (0.25, 0, 0): **baseline 0** | 30 Hz |
 | Fisheye | 640 × 640 | 180°, equidistant | (0.25, 0, 0) | 30 Hz |
 | Event | 640 × 480 | 90° | (0.25, 0, 0) | every tick while streaming |
 | Lidar | 2048 × 128 rays | 360° × (+52° / −7°) | (0, 0, 0) | `frequency` 10 Hz, range 10 m |
 | Rangefinder | 1 beam | straight down | (0, 0, −0.1) | per read, range 30 m |
 
-All cameras look along the base link's +x unless mounted otherwise. Give the depth and legacy segmentation cameras a mount: at the origin they sit inside the airframe.
+All cameras look along the base link's +x unless mounted otherwise. Give the depth camera a mount: at the origin they sit inside the airframe.
 
 ## Capture rate and cost
 

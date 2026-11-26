@@ -8,18 +8,26 @@ import TabItem from '@theme/TabItem';
 
 The plugins in this repository are not a standalone application. You build them by placing them in a host Unreal Engine 5.7 project and compiling that project with Unreal Build Tool (UBT). This page walks through it.
 
+:::tip Automated project setup
+For a step-by-step host-project guide and the idempotent `tools/setup_unreal_project.py` script that handles dependencies and settings, start with [Set up an Unreal project](../guide/getting-started/unreal-project-setup.md).
+:::
+
 ## Choose an engine
 
 | Engine | Get it from | Use it when |
 |---|---|---|
-| Launcher (installed) build of UE 5.7 | Epic Games Launcher, or the Linux binary download | You work on the plugin, sensors or ops. Everything compiles and runs. |
-| Source build of UE 5.7 | `EpicGames/UnrealEngine` on GitHub, tag `5.7.4-release` (needs a GitHub account linked to an Epic account) | You need what the [engine patch](./engine-patch.md) unlocks, or you build release binaries. An installed engine can't be patched. |
+| Launcher (installed) build of UE 5.7 | Epic Games Launcher, or the Linux binary download | You work on the plugin, sensors or ops. Everything compiles and runs. Take **5.7.4**: the 5.7.0 binary can corrupt its heap in `RHICreateTransition` and crash a run now and then. |
+| Source build of UE 5.7 | `EpicGames/UnrealEngine` on GitHub, tag `5.7.4-release` (needs a GitHub account linked to an Epic account) | You need what the [engine patch](./engine-patch.md) unlocks (exact Nanite ids, a shared Lumen radiance cache, more Lumen view origins, a GPU hang report), or you build release binaries. An installed engine can't be patched. |
 
 The modules set `DefaultBuildSettings = BuildSettingsVersion.V6` and `IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7`, so 5.7 is the minimum. `tools/apply_engine_patch.py` refuses any engine other than 5.7.
 
 To build a source engine on Linux, follow Epic's instructions: run `./Setup.sh` and `./GenerateProjectFiles.sh` in the engine root, then build the editor (`make`). Expect the checkout plus dependencies to take close to 90 GB before the build.
 
 ## Get the plugin sources
+
+:::note Development-branch access
+As of 2026-11-13, the public `ctu-mrs/flight_forge` repository does not publish a `v1.0` branch. The following command works only once that branch is published or when your account has access to the development branch; without it, Git reports `Remote branch v1.0 not found`. The public `master` branch is the older 0.x implementation and cannot be substituted.
+:::
 
 ```bash
 git clone -b v1.0 https://github.com/ctu-mrs/flight_forge.git
@@ -32,7 +40,7 @@ After `gitman install`, `glTFRuntime/` resolves to `.gitman/glTFRuntime`.
 
 ## Create the host project
 
-The host project holds the worlds (maps, meshes, materials), and the plugin provides the simulator. The project with the full FlightForge world content is not public: TBD. For plugin development, any UE 5.7 project works.
+The host project holds the worlds (maps, meshes, materials), and the plugin provides the simulator. The project with the full FlightForge world content is not included in the public plugin repository and has no public download. For plugin development, any UE 5.7 project works, but reproducing the built-in worlds requires that separate host content.
 
 1. Create a **C++** project in UE 5.7 (for example the Blank template with C++ selected). A C++ project ships a `Source/` directory and a `<Project>Editor` target, which UBT needs to compile source plugins.
 2. Put the plugins under the project's `Plugins/` directory:
@@ -72,7 +80,8 @@ r.CustomDepth=3
 ```
 
 - `GlobalDefaultGameMode` can be the shipped Blueprint above, or any subclass of `AFlightForgeGameModeBase`. If the Blueprint sets `RobotPawnClass`, that class is used for robots. Otherwise the game mode uses `/FlightForgePlugin/Blueprints/BP_DronePawn`.
-- `r.CustomDepth=3` ("Enabled with Stencil") is required by the stencil-based segmentation. `URgbSegCamera` logs a warning when it's lower.
+- `r.CustomDepth=3` ("Enabled with Stencil") is required on a stock engine: the instance camera labels Nanite meshes from custom stencil slots (`FlightForge.SegId.StencilFill`). Without it Nanite pixels stay unlabelled.
+- The GPU [lidar backend](../api/sensor-ops.md#lidar-backend) needs `r.RayTracing` enabled in the project, an SM6 RHI and a GPU with ray queries. Without them `AUTO` falls back to the CPU and `GPU` is refused.
 - If the project has no anti-aliasing method, the game mode switches `r.AntiAliasingMethod` to TAA at `BeginPlay`, because sensor images would alias without one.
 - `FlightForgePlugin/Config/DefaultFlightForgePlugin.ini` carries `CoreRedirects` from the old `ueds` module and `DronePawn` class to `FlightForgeCore` and `RobotPawn`. If your engine doesn't pick up redirects from a plugin config, copy the `[CoreRedirects]` block into the project's `DefaultEngine.ini`.
 - To use segmentation classes, copy `FlightForgePlugin/Config/FlightForgeClasses.yaml` to `<Project>/Config/FlightForgeClasses.yaml` and extend it (see [Segmentation](../guide/sensors/segmentation.md)).

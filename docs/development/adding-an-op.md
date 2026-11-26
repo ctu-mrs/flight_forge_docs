@@ -33,6 +33,7 @@ union RequestBody {
 Rules that keep older clients working:
 
 - **Union members are append-only.** A member's position is its type id on the wire. Never reorder, remove or insert. The same goes for enum values (`SensorType`, `RobotKind`, `Weather`, ...), whose integers clients depend on.
+- **Retire, don't remove.** A removed op or sensor type keeps its slot: rename the union members to `Retired<Name>` with an empty table (`RetiredGetRgbSegCameraDataRequest` in 1.5), have the handler answer with an error naming the version, and leave the enum value unused. A client built against the older minor still parses the frame.
 - **Table fields are append-only too.** Add new fields at the end of a table and never change an existing field's type or meaning. Use `= null` for a scalar whose absence means "leave as is" (`animate: bool = null;` in `SetDaytimeRequest`).
 - **Use the wire conventions:** metres, radians or degrees as the existing fields do, the ground frame, `Pose`/`Vec3` structs for geometry, NaN for "no value", byte or scalar vectors for bulk data. Say the unit in a trailing comment. See [Frames and units](../guide/concepts/frames-and-units.md) and [Schema types](../api/schema-types.md).
 - An op that returns nothing answers `ResponseBody` `NONE`. Don't add an empty response table for it.
@@ -121,7 +122,7 @@ The version the simulator reports through `get_info` is defined in `FlightForgeP
 
 ```cpp
 static constexpr uint16 ApiMajor = 1;
-static constexpr uint16 ApiMinor = 3;
+static constexpr uint16 ApiMinor = 8;
 ```
 
 - A new op, a new field or a changed default is **additive**: bump `ApiMinor`.

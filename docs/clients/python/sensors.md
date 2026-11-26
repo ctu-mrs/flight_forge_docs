@@ -14,7 +14,6 @@ specific one. Stamps are simulated seconds. What each sensor models is in the
 | Stereo camera | `stereo(sensor_id=-1, decode=True)` | `(left, right, stamp)`, each (H, W, 3) `uint8` RGB |
 | Fisheye camera | `fisheye(sensor_id=-1, decode=True)` | `(image, stamp)`, (H, W, 3) `uint8` RGB |
 | Depth camera | `depth(sensor_id=-1)` | `(depth, stamp)`, (H, W) `uint16` mm |
-| Legacy segmentation | `segmentation(sensor_id=-1)` | `(mask, stamp)`, (H, W, 3) `uint8` RGB class colours |
 | Instance segmentation | `instance_segmentation(sensor_id=-1)` | `(ids, stamp)`, (H, W) `uint32` |
 | Instance and class | `panoptic(sensor_id=-1)` | `(ids, class_ids, stamp)`, (H, W) `uint32` and (H, W) `uint8` |
 | Instance map | `instance_map(sensor_id=-1)`, `instance_classes(sensor_id=-1)` | `{instance id: actor name}`, `{instance id: class id}` |
@@ -41,8 +40,7 @@ read. Reading faster than that returns the same frame with the same stamp.
 
 ### Encodings
 
-Colour cameras send JPEG (quality 90) by default. `rgb`, `stereo` and `fisheye` decode it for you, which needs
-`opencv-python` or Pillow. To skip compression entirely, set the encoding to `Compression.NONE`:
+RGB, stereo and fisheye cameras send JPEG (quality 90) by default. `rgb`, `stereo` and `fisheye` decode it for you, which needs `opencv-python` or Pillow. Instance segmentation is PNG-compressed `RGBA8`, and depth is uncompressed `MONO16`. To skip compression on an ordinary colour camera, set its encoding to `Compression.NONE`:
 
 ```python
 from flightforge import Compression
@@ -54,8 +52,12 @@ robot.set_rgb_camera_config(encoding={"compression": Compression.JPEG, "quality"
 If the current config has no `encoding` table, assign a new one:
 `config.encoding = flightforge.message("ImageEncoding", compression=Compression.NONE)`.
 
-Raw frames are numpy views into the received message, not copies, so they cost no extra copy. Pass
-`decode=False` to get the `Frame` as sent:
+`Frame.data` is a numpy view into the received message. Normal raw RGB/mono decoding also returns views where the layout permits; requesting alpha from three-channel input, or converting BGRA to RGBA, allocates a new array. Pass `decode=False` to get the `Frame` as sent. RGB and fisheye return one `Frame`; raw stereo returns **two** frames and no third stamp element:
+
+```python
+left_frame, right_frame = robot.stereo(decode=False)
+print(left_frame.stamp)  # use the frame's stamp; the tuple has no third element
+```
 
 | `Frame` field | Meaning |
 |---|---|
@@ -72,7 +74,7 @@ RGBA (H, W, 4) with `keep_alpha=True`, or (H, W) for mono formats.
 
 The instance camera encodes a 24-bit instance id in R, G and B and the class id in A;
 `instance_segmentation` and `panoptic` unpack it (instance id = `R + (G << 8) + (B << 16)`, 0 is background). The
-id-to-actor map is snapshotted with the last instance frame:
+id-to-actor map is read separately: during an in-flight capture it can already describe the upcoming frame while the latest completed pixels belong to the previous one, so image/map atomicity is not guaranteed:
 
 ```python
 from flightforge import SensorType
@@ -83,8 +85,7 @@ actors = robot.instance_map(seg_id)
 tree = sim.class_map()                       # {class id: {"path", "parent_id"}}
 ```
 
-`segmentation()` reads the legacy stencil segmentation camera, whose RGB colours encode classes. See
-[Segmentation](../../guide/sensors/segmentation.md).
+See [Segmentation](../../guide/sensors/segmentation.md).
 
 ### Calibration
 
@@ -123,6 +124,8 @@ v = info["K"][1, 1] * (-pz / px) + info["K"][1, 2]
 `event_batch()` drains the events produced since the previous call. The first call starts the stream and empties
 whatever was buffered.
 
+Construct a batch from packed arrays with `EventBatch.unpack(xyp, t_us, base_stamp, stamp, dropped, width, height)`; this is the classmethod `event_batch()` itself uses on a received response.
+
 | `EventBatch` field | Meaning |
 |---|---|
 | `x`, `y` | `uint16` px. |
@@ -154,6 +157,7 @@ world = scan.in_ground()               # (N, 3) float64, ground frame
 | `intensity` | (N,) `int32` physical-material class, -1 for no return; empty unless `intensity=True`. |
 | `class_id` | (N,) `int32` segmentation class, -1 for no return; empty unless `labels=True`. |
 | `instance_id` | (N,) `uint32`, 0 background, the instance camera's id space; empty unless `labels=True`. |
+| `backend` | `LidarBackend` that traced the scan, `CPU` or `GPU`. |
 
 | Method | Returns |
 |---|---|
@@ -161,6 +165,8 @@ world = scan.in_ground()               # (N, 3) float64, ground frame
 | `ranges()` | (N,) m, NaN for no return. |
 | `organized()` | (rows, cols, 3); row 0 is the top beam, column 0 the leftmost. Raises for an unorganised scan. |
 | `in_ground()` | (N, 3) `float64` in the ground frame. |
+
+`set_lidar_config(backend=...)` picks the backend, a `LidarBackend` value: `AUTO` (GPU when the renderer has hardware ray tracing, else CPU), `CPU` (traces simple collision) or `GPU` (ray traces visible geometry). See [`SetLidarConfigRequest`](../../api/sensor-ops.md#set_lidar_config).
 
 A raster lidar traces at its configured `frequency`; a read sooner than one period after the previous scan
 returns that scan again with its own stamp and pose. `frequency` 0 scans on every read. See

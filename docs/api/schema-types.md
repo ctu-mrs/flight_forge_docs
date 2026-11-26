@@ -67,7 +67,7 @@ A zeroed `Pose` has `w = 0`, which is not a rotation. Writers must always set th
 | 1 | `JPEG` | lossy; the `quality` of `ImageEncoding` applies |
 | 2 | `PNG` | lossless |
 
-Value 3 is reserved for LZ4. Which format a sensor reports is listed with its data op on [Sensor ops](./sensor-ops.md): colour cameras use `RGB8` for JPEG, `RGBA8` for PNG and `BGRA8` for raw; depth is `MONO16`, uncompressed; the label cameras are PNG.
+Value 3 is reserved for LZ4. Which format a sensor reports is listed with its data op on [Sensor ops](./sensor-ops.md): ordinary colour cameras use `RGB8` for JPEG, `RGBA8` for PNG and `BGRA8` for raw; instance segmentation is PNG-compressed `RGBA8`; legacy segmentation is uncompressed `BGR8`; depth is uncompressed `MONO16`.
 
 ### ImageEncoding
 
@@ -123,8 +123,8 @@ What a given robot accepts on write is listed under [`set_state`](./robot-ops.md
 
 | Field | Type | Meaning |
 |---|---|---|
-| `t` | `double` | s, simulated time, ascending |
-| `state` | `RobotState` | the state at `t` |
+| `t` | `double` | s, simulated time, nondecreasing; equal adjacent timestamps are accepted |
+| `state` | `RobotState` | the state at `t`; trajectories retain the base pose, require joint fields to be empty, and discard base velocity fields |
 
 ### RobotInfo
 
@@ -191,7 +191,7 @@ The ids are the ones of the clients' `WeatherType`. What each value looks like p
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | `int` | leaf class id emitted by sensors |
+| `id` | `int` | registered class id emitted by sensors; it may identify an internal node when a rule or folder ancestor selects one |
 | `parent_id` | `int` | `0` at the root level |
 | `path` | `string` | e.g. `vegetation/tree/conifer` |
 
@@ -212,14 +212,13 @@ The ids are the ones of the clients' `WeatherType`. What each value looks like p
 | 0 | `RGB_CAMERA` |
 | 1 | `LIDAR` |
 | 2 | `RANGEFINDER` |
-| 4 | `RGB_SEG_CAMERA` |
 | 5 | `STEREO_CAMERA` |
 | 6 | `EVENT_CAMERA` |
 | 7 | `FISHEYE_CAMERA` |
 | 8 | `INSTANCE_SEG_CAMERA` |
 | 9 | `DEPTH_CAMERA` |
 
-Value 3 was the dedicated Livox lidar and is not used: a Livox lidar is a `LIDAR` whose `LidarConfig.livox` is true. The ids are stable and append-only; further types (sonar, DVL) are reserved and will be appended.
+Value 3 was the dedicated Livox lidar and is not used: a Livox lidar is a `LIDAR` whose `LidarConfig.livox` is true. Value 4 was `RGB_SEG_CAMERA`, the legacy stencil segmentation camera, retired in API 1.5; use `INSTANCE_SEG_CAMERA`. The ids are stable and append-only; further types (sonar, DVL) are reserved and will be appended.
 
 ### SensorInfo
 
@@ -278,15 +277,17 @@ Noise sigma is `sqrt(shot_scale * signal + read_sigma^2)` with the signal in [0,
 
 #### CameraLensEffects
 
+The four effect intensities below default to `-1` since API 1.6.
+
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `fstop` | `double` | | aperture |
 | `focal_distance` | `double` | m | `0` or less disables depth of field |
 | `sensor_width_mm` | `double` | mm | |
-| `vignette_intensity` | `double` | | |
-| `chromatic_aberration` | `double` | | |
-| `bloom_intensity` | `double` | | |
-| `lens_flare_intensity` | `double` | | |
+| `vignette_intensity` | `double` | default `-1` | `-1` or less keeps the world's value, as the main viewport shows it |
+| `chromatic_aberration` | `double` | default `-1` | `-1` or less keeps the world's value, as the main viewport shows it |
+| `bloom_intensity` | `double` | default `-1` | `-1` or less keeps the world's value, as the main viewport shows it |
+| `lens_flare_intensity` | `double` | default `-1` | `-1` or less keeps the world's value, as the main viewport shows it |
 | `white_temp` | `double` | K | `0` or less keeps the engine default |
 | `white_tint` | `double` | | |
 | `motion_blur_from_shutter` | `bool` | | derive motion blur from the shutter time |
@@ -302,6 +303,16 @@ The per-type configs have their fields documented with the op that sets them:
 | `FisheyeCameraConfig` | [`set_fisheye_camera_config`](./sensor-ops.md#set_fisheye_camera_config) |
 | `EventCameraConfig` | [`set_event_camera_config`](./sensor-ops.md#set_event_camera_config) |
 | `LidarConfig` (Livox is `livox`, `livox_pattern`) | [`set_lidar_config`](./sensor-ops.md#set_lidar_config) |
+
+### LidarBackend
+
+| Value | Name |
+|---|---|
+| 0 | `AUTO` |
+| 1 | `CPU` |
+| 2 | `GPU` |
+
+Used by `LidarConfig.backend` and `LidarScanResponse.backend`, added in API 1.4. See [`LidarBackend`](./sensor-ops.md#lidar-backend).
 
 ### FisheyeLens
 

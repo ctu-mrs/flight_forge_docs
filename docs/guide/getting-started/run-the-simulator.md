@@ -7,16 +7,14 @@ The simulator is an Unreal Engine application with the FlightForge plugin. When 
 
 ## Packaged binary
 
-The packaged simulator is a self-contained Linux build.
-
-1. Download the 1.x package: TBD.
-2. Unpack it anywhere.
-3. Start it with the launcher script in the unpacked directory (script name for the 1.x package: TBD):
+The packaged simulator is a self-contained Linux build. **No public 1.x package or download URL has been published as of 2026-11-13.** The GitHub V0.11 release is the older, wire-incompatible 0.x simulator. If you have a 1.x package from an internal distribution, unpack it and run the `<Project>.sh` launcher in its `Linux/` directory (replace `<Project>` with the host project's name):
 
 ```bash
-./<launcher>.sh                     # a window, port 8600 on 127.0.0.1
-./<launcher>.sh -RenderOffScreen    # no window, for servers and SSH sessions
+./Linux/<Project>.sh                     # a window, port 8600 on 127.0.0.1
+./Linux/<Project>.sh -RenderOffScreen    # no window, for servers and SSH sessions
 ```
+
+Otherwise, a 1.x simulator must currently be [built from source](../../development/build-from-source.md), which also requires access to the unpublished `v1.0` development branches and the host project's world content.
 
 The simulator is ready when a client can connect. A quick check from Python:
 
@@ -31,7 +29,7 @@ A packaged Shipping build prints nothing to the terminal. If it exits within a s
 
 ## From the Unreal Editor
 
-If you [built the simulator from source](../../development/build-from-source.md), run the host project as a game, either from the editor (Play in a standalone game) or from the command line:
+If you [set up an Unreal project](./unreal-project-setup.md) and [built the simulator from source](../../development/build-from-source.md), run the host project as a game, either from the editor (Play in a standalone game) or from the command line:
 
 ```bash
 UnrealEditor /path/to/Host.uproject -game -RenderOffScreen -FlightForgePort=8600
@@ -49,7 +47,9 @@ All flags go after the executable or launcher script.
 | `-FlightForgeBindAddress=A` | `127.0.0.1` | IPv4 address to bind. `0.0.0.0` accepts connections on every interface. An invalid address falls back to `127.0.0.1` with a warning. |
 | `-RenderOffScreen` | off | No window; rendering still uses the GPU. Use it on servers and over SSH. |
 | `-FlightForgeMaxFps=N` | no cap | Caps the frame rate at N and keeps it capped (a world or `set_graphics_settings` cannot undo it). |
-| `-FlightForgeLaptop` | off | Low-end preset: scalability `low`, main viewport at 25 % screen percentage, no volumetric clouds, and a 30 fps cap unless `-FlightForgeMaxFps` says otherwise. `set_graphics_settings` can still raise the quality of sensor images. |
+| `-FlightForgeLaptop` | off | Low-end preset: scalability `low`, main viewport at 25 % screen percentage, cameras at 50 %, no volumetric clouds, no main viewport rendering unless `-FlightForgeViewport` is given, and a 30 fps cap unless `-FlightForgeMaxFps` says otherwise. `set_graphics_settings` can still raise the quality of sensor images. |
+| `-FlightForgeCameraScreenPercentage=N` | viewport's | Render resolution of RGB, stereo and fisheye cameras in % of the image. Wins over the laptop preset. See [Performance](../performance.md#knobs). |
+| `-FlightForgeNoViewport` | off | Render only the sensor views, not the main viewport. `-FlightForgeViewport` turns it back on under `-FlightForgeLaptop`. See [Performance](../performance.md). |
 | `-FlightForgeLibrary=a.yaml,b.yaml` | none | [Object libraries](../worlds/object-library.md) to load at start, comma-separated, in addition to every `FlightForge/Libraries/*.yaml` in the project directory. |
 | `-FlightForgeGameModePort=N` | | Older spelling of `-FlightForgePort`; `-FlightForgePort` wins when both are given. |
 | `-FlightForgeDroneStartPort=N` | | Ignored since 1.0 (robots no longer have their own ports); logs a warning. |
@@ -92,8 +92,8 @@ Without a frame cap an idle simulator renders as fast as it can, which keeps the
 Several simulators can run on one machine, each with its own port:
 
 ```bash
-./<launcher>.sh -RenderOffScreen -FlightForgePort=8600 &
-./<launcher>.sh -RenderOffScreen -FlightForgePort=8601 &
+./Linux/<Project>.sh -RenderOffScreen -FlightForgePort=8600 &
+./Linux/<Project>.sh -RenderOffScreen -FlightForgePort=8601 &
 ```
 
 Each instance is a full engine with its own world, video memory (2 to 4.5 GB each) and frame rate; they compete for the same GPU. For several robots in the same world, use one simulator: robots are cheap, and the [ROS node](../../clients/ros/configuration.md) and the client libraries handle many robots on one connection.

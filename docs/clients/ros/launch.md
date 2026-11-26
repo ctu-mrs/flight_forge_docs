@@ -35,7 +35,7 @@ Fixed by the launch file:
 - The container's thread count is the number of CPU cores.
 
 Start the simulator first: the node retries the connection every second until it connects, then checks the API
-version, switches the world and spawns the UAVs.
+version, **attempts** the world switch and spawns the UAVs. A switch failure is currently only logged, and startup continues in the previous world. Graphics, mutual-visibility, weather, forest and daytime failures are also logged rather than made fatal, so inspect the startup log before trusting the configuration.
 
 ## `hw_api.launch.py`
 
@@ -93,7 +93,7 @@ Other files in the session directory:
 | `config/custom_config.yaml`, `world_config.yaml`, `network_config.yaml` | MRS core configuration: estimators, takeoff countdown (1 s), world origin and safety area (disabled), robot names. |
 | `goto.py` | Calls `/uav1/control_manager/reference` to fly 10 m forward and 10 m left in `fcu_untilted`, heading 1.57 rad. |
 | `path.py` | Calls `/uav1/trajectory_generation/path` to fly a 10 m square. |
-| `check_sensors.py [duration_s]` | Subscribes to every topic the merged configuration should produce and prints, per topic, the configured and measured simulated-time rate, backward and duplicate stamps, whether `camera_info` matches the image size, and whether TF from `<uav>/fcu` exists. Exits with 1 if any row fails. Default 30 s. |
+| `check_sensors.py [duration_s]` | Subscribes to every topic the expected configuration should produce and prints configured/measured simulated-time rates, backward and duplicate stamps, size comparisons and TF presence. Exits with 1 on failures; default 30 s. Limitations: merging ignores a custom sensor `default:` block, and missing `camera_info` can incorrectly count as a size match once images arrive. |
 | `layout.json`, `rviz.rviz` | Window layout for i3 and the RViz setup. |
 
 :::warning Port in the shipped session

@@ -5,7 +5,7 @@ sidebar_position: 6
 
 `flightforge.MujocoBridge` splits the work between two simulators: [MuJoCo](https://mujoco.org) integrates the
 dynamics in your Python process, and FlightForge renders the scene and serves the sensors. Every step, the bridge
-advances MuJoCo and pushes the tracked body's pose to a FlightForge robot with the fire-and-forget
+advances MuJoCo and pushes the tracked body's pose to a FlightForge robot with the asynchronously applied
 `Robot.set_pose_async`.
 
 Install with `pip install "./python[mujoco,vision]"`. `flightforge.MujocoBridge` is `None` when `mujoco` is not
@@ -39,7 +39,7 @@ MujocoBridge(robot, model, body=None, origin=(0.0, 0.0, 0.0), substeps=1)
 |---|---|
 | `robot` | The `flightforge.Robot` to mirror the pose into. |
 | `model` | An MJCF path or a `mujoco.MjModel`. |
-| `body` | Name of the body to mirror; default the first body with a free joint. Raises `ValueError` if there is none. |
+| `body` | Name of the body to mirror; default the first body with a free joint. Raises `ValueError` if there is no free joint or an explicitly named body does not exist. |
 | `origin` | MuJoCo's origin in the ground frame, m. |
 | `substeps` | `mj_step` calls per `step()`. |
 
@@ -49,7 +49,7 @@ MujocoBridge(robot, model, body=None, origin=(0.0, 0.0, 0.0), substeps=1)
 | `step(push_pose=True)` | Runs `substeps` physics steps, then pushes the pose. |
 | `push_pose()` | Sends the current pose with `set_pose_async`. |
 | `pose()` | The tracked body as a ground-frame `Pose`. |
-| `reset(keyframe=None)` | `mj_resetData`, or `mj_resetDataKeyframe` with a named keyframe, then `mj_forward` and a pose push. |
+| `reset(keyframe=None)` | `mj_resetData`, or `mj_resetDataKeyframe` with a named keyframe, then `mj_forward` and a pose push. An unknown keyframe raises `ValueError`. |
 | `sim_time` | MuJoCo's `data.time`, s. |
 
 The module also exposes `mujoco_pose(xpos, xquat, origin=(0, 0, 0))` and `quat_wxyz_to_xyzw(quat)`.
@@ -102,8 +102,7 @@ arrived last, stamped with its own simulated time. Two ways to keep them aligned
   is how the ROS 2 node pairs its own dynamics with the renderer: push the poses, then step. See
   [Time and lockstep](../../guide/concepts/time-and-lockstep.md).
 
-`set_pose_async` teleports without collision checking; contacts are MuJoCo's job. Only the tracked body's pose is
-mirrored; joints of an articulated MuJoCo model are not.
+`set_pose_async` teleports without collision checking; contacts are MuJoCo's job. It still waits for the request's acknowledgement over TCP, but not for the game thread to apply the pose. Only the tracked body's pose is mirrored; joints of an articulated MuJoCo model are not.
 
 ## Several robots
 

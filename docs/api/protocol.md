@@ -46,8 +46,7 @@ control of the simulator, including loading files from its disk ([`load_library`
 to anyone who can reach the port. Prefer an SSH tunnel.
 :::
 
-The maintained clients read the port from the `FLIGHTFORGE_PORT` environment variable when no port is given;
-that is a client convention, the simulator does not read it.
+Python reads the port from `FLIGHTFORGE_PORT` when no port is given. C++ defaults to `Connection::kDefaultPort` (8600) and does not read that environment variable itself. The simulator does not read it either.
 
 ## Framing
 
@@ -140,7 +139,7 @@ The union tags are the order of members in `flightforge.fbs`; they never change 
 | 11 | `SetDaytimeRequest` | 35 | `SetStateRequest` | 58 | `GetStereoCameraDataRequest` |
 | 12 | `SetGraphicsSettingsRequest` | 36 | `SetStatesRequest` | 59 | `GetFisheyeCameraDataRequest` |
 | 13 | `SetForestDensityRequest` | 37 | `SetTrajectoryRequest` | 60 | `GetDepthCameraDataRequest` |
-| 14 | `SetForestHillyLevelRequest` | 38 | `GetCollisionRequest` | 61 | `GetRgbSegCameraDataRequest` |
+| 14 | `SetForestHillyLevelRequest` | 38 | `GetCollisionRequest` | 61 | `RetiredGetRgbSegCameraDataRequest` |
 | 15 | `SetMutualVisibilityRequest` | 39 | `GetMoveLineVisibleRequest` | 62 | `GetInstanceSegDataRequest` |
 | 16 | `GetCaptureModeRequest` | 40 | `SetMoveLineVisibleRequest` | 63 | `GetInstanceSegMapRequest` |
 | 17 | `SetCaptureModeRequest` | 41 | `AddSensorRequest` | 64 | `GetEventCameraDataRequest` |
@@ -148,8 +147,8 @@ The union tags are the order of members in `flightforge.fbs`; they never change 
 | 19 | `GetClassMapRequest` | 43 | `ListSensorsRequest` | 66 | `GetRangefinderDataRequest` |
 | 20 | `SpawnObjectsFromYamlRequest` | 44 | `AddDeviceRequest` | 67 | `GetSurfaceHeightRequest` |
 | 21 | `RemoveSpawnedObjectRequest` | 45 | `ListDevicesRequest` | 68 | `GetDaytimeRequest` |
-| 22 | `MoveSpawnedObjectRequest` | 46 | `GetCameraInfoRequest` | | |
-| 23 | `ListSpawnedObjectsRequest` | | | | |
+| 22 | `MoveSpawnedObjectRequest` | 46 | `GetCameraInfoRequest` | 69 | `GetViewportImageRequest` |
+| 23 | `ListSpawnedObjectsRequest` | | | 70 | `ListWorldsRequest` |
 
 </details>
 
@@ -166,7 +165,7 @@ The union tags are the order of members in `flightforge.fbs`; they never change 
 | 5 | `SetFixedTimestepResponse` | 22 | `GetStateResponse` | 38 | `StereoCameraDataResponse` |
 | 6 | `StepResponse` | 23 | `SetStateResponse` | 39 | `FisheyeCameraDataResponse` |
 | 7 | `GetCaptureModeResponse` | 24 | `SetStatesResponse` | 40 | `DepthCameraDataResponse` |
-| 8 | `GetWorldOriginResponse` | 25 | `GetCollisionResponse` | 41 | `RgbSegCameraDataResponse` |
+| 8 | `GetWorldOriginResponse` | 25 | `GetCollisionResponse` | 41 | `RetiredRgbSegCameraDataResponse` |
 | 9 | `GetClassMapResponse` | 26 | `GetMoveLineVisibleResponse` | 42 | `InstanceSegDataResponse` |
 | 10 | `SpawnObjectsFromYamlResponse` | 27 | `AddSensorResponse` | 43 | `InstanceSegMapResponse` |
 | 11 | `RemoveSpawnedObjectResponse` | 28 | `ListSensorsResponse` | 44 | `EventCameraDataResponse` |
@@ -174,7 +173,9 @@ The union tags are the order of members in `flightforge.fbs`; they never change 
 | 13 | `ExportSceneResponse` | 30 | `ListDevicesResponse` | 46 | `RangefinderDataResponse` |
 | 14 | `ListAssetsResponse` | 31 | `GetCameraInfoResponse` | 47 | `GetSurfaceHeightResponse` |
 | 15 | `LoadLibraryResponse` | 32 | `GetRgbCameraConfigResponse` | 48 | `GetDaytimeResponse` |
-| 16 | `ListLibraryResponse` | | | | |
+| 16 | `ListLibraryResponse` | | | 49 | `ViewportImageResponse` |
+| | | | | 50 | `ListWorldsResponse` |
+| | | | | 51 | `SwitchWorldResponse` |
 
 </details>
 
@@ -196,13 +197,12 @@ A missing `robot_id` on a robot or sensor op fails with `<Op> needs a robot_id` 
 - With `sensor_id`: that sensor must exist on the robot and be of a type the op serves, else
   `robot R has no sensor S that serves <Op>`. A negative `sensor_id` fails with `sensor_id N is not a sensor`.
 - Without `sensor_id`: the robot's **default sensor of the op's type** is used. The default of a type is the
-  first sensor of that type added to the robot. If the robot has none, the op **creates one** with default
-  settings at its default mount, makes it the default and serves the request from it. The created sensor
-  shows up in [`list_sensors`](./robot-ops.md#list_sensors).
+  first sensor of that type added to the robot and designated as default. If it has none designated, the op **creates one** with default settings at its default mount, makes it the default and serves the request from it. The created sensor shows up in [`list_sensors`](./robot-ops.md#list_sensors).
+- Removing the designated default does **not** promote another existing sensor of that type. The next unaddressed op creates an additional sensor, even if a same-type sensor remains; address existing sensors by id after removal.
 
 Which sensor types an op serves is listed on [Sensor ops](./sensor-ops.md#addressing-and-sensor-types); in
 short, each data op reads only its own type (lidar data also reads a Livox lidar), while the rgb config ops
-also configure depth, instance-segmentation and legacy segmentation cameras when addressed by id.
+also configure depth and instance-segmentation cameras when addressed by id.
 
 [`remove_sensor`](./robot-ops.md#remove_sensor) requires `sensor_id`; [`get_camera_info`](./sensor-ops.md#get_camera_info)
 without `sensor_id` describes every camera on the robot instead of picking one.
@@ -234,12 +234,11 @@ sequenceDiagram
   enqueues an instruction for the owning object (the game mode, the robot or the sensor), which runs it on its
   next tick, and the connection thread blocks until it has run. Such ops therefore take at least until the
   next rendered frame. Ops that read only thread-safe state answer immediately: `ping`, `get_info`,
-  `get_time`, `get_fps`, `get_capture_mode`, `get_world_origin`, `get_class_map`, `list_robots`,
+  `get_time`, `get_fps`, `get_capture_mode`, `get_world_origin`, `get_class_map`, `list_worlds`, `list_robots`,
   `list_devices`, `get_state`, `get_collision`, `get_move_line_visible`, `list_sensors`, and reads served
   from a sensor's latest buffer.
 - **Applied before the reply.** Unless noted otherwise on the op page, a mutating op has been applied when
   its reply arrives. The exceptions are documented per op:
-  [`switch_world`](./sim-ops.md#switch_world) (the reply goes out before the level unloads),
   [`set_state`](./robot-ops.md#set_state) and [`set_states`](./robot-ops.md#set_states) with
   `wait_applied = false`, and [`set_trajectory`](./robot-ops.md#set_trajectory) (followed on later ticks).
 - **Serialisation between connections.**
@@ -263,6 +262,7 @@ usable.
 | Game thread picks up an instruction | 30 s | `<Op>: the game thread did not take it within 30 s` |
 | A [`step`](./sim-ops.md#step) finishes | 60 s | `the step did not finish within 60 s` |
 | Models of a [`spawn_objects_from_yaml`](./sim-ops.md#spawn_objects_from_yaml) import | 300 s | `spawned nothing: the models did not import within 300 s` |
+| A [`switch_world`](./sim-ops.md#switch_world) loads the new world | 30 min | `switch_world to P did not finish within 1800 s` |
 | A camera produces a requested frame | about 2 s | `the <kind> camera has no frame yet` |
 
 The 30 s limit is on the game thread *starting* the instruction; an instruction that has started is waited

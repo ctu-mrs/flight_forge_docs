@@ -11,7 +11,7 @@ Quaternions are unit quaternions in `(x, y, z, w)` order, body to parent. See
 
 ## Results
 
-No client call throws. Every call returns a `Status` or an `Expected<T>`.
+Simulator and robot request operations report failures with a `Status` or an `Expected<T>` rather than throwing. Lifecycle and accessor methods have ordinary return types: `Connect()` returns `bool`, `Disconnect()` and `SetStepTimeout()` return `void`, `SharedConnection()` returns a shared-pointer reference, and `RobotClient::Id()` returns `int`. See [Low-level transport and conversion](low-level.md) for the underlying API.
 
 | Type | Members | Notes |
 |---|---|---|
@@ -58,7 +58,7 @@ std::cout << state->stamp << " s" << std::endl;
 | `Image` | `double stamp`, `uint32_t width, height` (px), `wire::PixelFormat format`, `wire::Compression compression`, `std::vector<uint8_t> data` | `data` is the codec's output, or packed little-endian rows, top row first, in `format` when `compression` is `NONE`. The client does not decode JPEG or PNG. |
 | `StereoImage` | `double stamp`, `Image left`, `Image right` | |
 | `DepthImage` | `double stamp`, `uint32_t width, height`, `std::vector<uint16_t> mm` | Row-major millimetres. 0 is invalid or too close, 65535 is clamped. |
-| `LidarScan` | `double stamp`, `Pose sensor_pose`, `uint32_t rows, cols`, `std::vector<std::array<float, 3>> points`, `std::vector<int32_t> intensity`, `std::vector<int32_t> class_id`, `std::vector<uint32_t> instance_id` | `sensor_pose` is the sensor in the ground frame at scan time. `points` are metres in the sensor frame, NaN where there was no return. `rows` and `cols` are 0 when the cloud is not organised. `intensity` is filled only with `with_intensity`, `class_id` and `instance_id` only with `with_labels`. |
+| `LidarScan` | `double stamp`, `Pose sensor_pose`, `uint32_t rows, cols`, `std::vector<std::array<float, 3>> points`, `std::vector<int32_t> intensity`, `std::vector<int32_t> class_id`, `std::vector<uint32_t> instance_id`, `wire::LidarBackend backend` | `sensor_pose` is the sensor in the ground frame at scan time. `points` are metres in the sensor frame, NaN where there was no return. `rows` and `cols` are 0 when the cloud is not organised. `intensity` is filled only with `with_intensity`, `class_id` and `instance_id` only with `with_labels`. `backend` is `CPU` or `GPU`, the one that traced the scan. |
 | `RangefinderReading` | `double stamp`, `double range` | m, NaN for no return. |
 | `CameraEvents` | `std::vector<uint32_t> xyp`, `std::vector<uint32_t> t_us`, `double base_stamp`, `double stamp`, `uint32_t dropped`, `uint32_t width, height` | Packed, time-sorted batch. `xyp` is `x` in bits 0-15, `y` in bits 16-30 and polarity in bit 31 (1 is brighter). `t_us` is microseconds after `base_stamp`. `stamp` is the time up to which the batch is complete; `dropped` counts events lost to the readout cap or a full buffer since the last drain. `size()`, `at(i)` and `unpack()` decode. |
 | `CameraEvent` | `uint16_t x, y`, `int8_t polarity` (+1 brighter, -1 darker), `double stamp` | One decoded event. |
@@ -67,8 +67,7 @@ Sensor configurations and camera calibration are the generated `wire::...ConfigT
 (`wire::RgbCameraConfigT`, `wire::LidarConfigT`, ...); their fields are listed under
 [Sensor ops](../../api/sensor-ops.md) and the [schema types](../../api/schema-types.md).
 
-`wire::SensorType` values: `RGB_CAMERA` (0), `LIDAR` (1), `RANGEFINDER` (2), `RGB_SEG_CAMERA` (4),
-`STEREO_CAMERA` (5), `EVENT_CAMERA` (6), `FISHEYE_CAMERA` (7), `INSTANCE_SEG_CAMERA` (8), `DEPTH_CAMERA` (9).
+`wire::SensorType` values: `RGB_CAMERA` (0), `LIDAR` (1), `RANGEFINDER` (2), `STEREO_CAMERA` (5), `EVENT_CAMERA` (6), `FISHEYE_CAMERA` (7), `INSTANCE_SEG_CAMERA` (8), `DEPTH_CAMERA` (9).
 
 `wire::PixelFormat` values: `UNKNOWN` (0), `RGB8` (1), `RGBA8` (2), `BGR8` (3), `BGRA8` (4), `MONO8` (5),
 `MONO16` (6). `wire::Compression` values: `NONE` (0), `JPEG` (1), `PNG` (2).
@@ -81,6 +80,10 @@ Sensor configurations and camera calibration are the generated `wire::...ConfigT
 | `TimeInfo` | `double wall_time`, `double sim_time`, `double time_dilation` | Seconds; dilation 1 is real time. |
 | `StepResult` | `double sim_time`, `uint64_t tick_count` | Returned by `Step`. |
 | `DaytimeInfo` | `double hour`, `bool animated`, `std::string sky` | `hour` is since midnight, NaN on a world lit by its own lights until `SetDaytime` is called. `sky` is `ultra_dynamic_sky`, `sun_sky` or `lights`. `animated` means the level advances the clock by itself, one per simulated second, and holds while paused. |
+| `WorldInfo` | `std::string name, package, display_name` | One map the build can open; `name` is what `SwitchWorld` takes. |
+| `WorldList` | `std::vector<WorldInfo> worlds`, `std::string current`, `std::string loading` | `current` is the package of the world that has begun play, empty while none has; `loading` is the package a switch in progress is loading, else empty. |
+| `SwitchWorldResult` | `std::string package`, `std::vector<int> removed_robots` | Returned by `SwitchWorld`; robots do not survive a switch. |
+| `ViewportImage` | `Image image`, `double fov_deg` | Returned by `GetViewportImage`; `fov_deg` is horizontal. |
 | `SpawnedObject` | `int id`, `std::string asset`, `int stencil`, `Pose pose`, `Vec3 scale` | An object placed by scene editing; `stencil` is its segmentation stencil value. |
 | `AssetList` | `std::vector<std::string> assets`, `bool truncated` | |
 | `LibraryPage` | `std::vector<wire::LibraryObjectT> objects`, `uint32_t total` | `total` counts all matches, not only this page. |
@@ -91,5 +94,4 @@ Sensor configurations and camera calibration are the generated `wire::...ConfigT
 - `UavFrameType::KnownNames()` returns the robot names the simulator packs meshes for: `x500`, `t650`, `a300`,
   `robofly`, `wing`, `wing_2`, `gimbal`, `empty`, `drone10`, `drone20`. Any name that resolves to a packed mesh or
   an on-disk `.glb` works with `SpawnRobot`.
-- `WorldName::Name2Level()` maps friendly names such as `forest`, `valley` or `warehouse` onto level names for
-  `SwitchWorld`. A full package path also works. See [Built-in worlds](../../guide/worlds/built-in-worlds.md).
+- World names come from `SimulatorClient::ListWorlds()`; the old `WorldName::Name2Level()` table is gone. See [Built-in worlds](../../guide/worlds/built-in-worlds.md).

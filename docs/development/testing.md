@@ -22,7 +22,7 @@ The tests use Unreal's automation framework (`IMPLEMENT_SIMPLE_AUTOMATION_TEST`,
 |---|---|---|
 | `FlightForge.Math` | `SpawnTransformInverse`, `WireFrame`, `SpawnYamlRoundTrip`, `Intrinsics`, `DistortionLut`, `NoiseDeterminism`, `CameraInfo`, `FisheyeCalibration` | Nothing |
 | `FlightForge.Api` | `Handlers` (every `RequestBody` has a handler), `Verify` (ping, garbage, truncated and unknown-robot requests), `InstructionTimeout`, `SkyControl`, `SurfaceHeight` | Nothing; `SkyControl` and `SurfaceHeight` build their own empty world |
-| `FlightForge.Segmentation` | `ClassCoverage`, `MinClassifiedShare`, `TraceDiff` | A running level with rendering |
+| `FlightForge.Segmentation` | `ClassCoverage`, `TraceDiff` | A running level with rendering. `FlightForge.Segmentation.MinClassifiedShare` is the threshold console variable used by `ClassCoverage`, **not** a separate test. |
 
 From the command line, with the host project from [Build from source](./build-from-source.md) and no rendering for the first two groups:
 
@@ -31,7 +31,7 @@ From the command line, with the host project from [Build from source](./build-fr
   -ExecCmds="Automation RunTests FlightForge.Api;Quit" -unattended -nopause -nullrhi -stdout
 ```
 
-Replace `FlightForge.Api` with `FlightForge` to run the lot that doesn't need a level, or with the name of one test (`FlightForge.Math.WireFrame`). The log ends with a result per test, and `Test Completed. Result={Fail}` lines name what failed. Build the project's editor target first (see [Compile](./build-from-source.md#compile)).
+Run the math group separately by replacing `FlightForge.Api` with `FlightForge.Math`, or name one test (`FlightForge.Math.WireFrame`). Do **not** use the prefix `FlightForge` with `-nullrhi`: that selects `FlightForge.Segmentation.*` too, which needs a loaded level and renderer. The log ends with a result per test, and `Test Completed. Result={Fail}` lines name what failed. Build the project's editor target first (see [Compile](./build-from-source.md#compile)).
 
 The segmentation tests compare every pixel of the instance-id pass with a physics line trace through the same pixel, and check how much of the world has a class. They need a loaded level and a renderer, so start the engine on a map:
 
@@ -41,7 +41,7 @@ The segmentation tests compare every pixel of the instance-id pass with a physic
   -ExecCmds="Automation RunTests FlightForge.Segmentation"
 ```
 
-These tests don't quit the engine; stop it once the log says `Automation Test Queue Empty`. `tools/audit_worlds.sh <project dir>` does this for every map of a host project (one launch per map, one summary line each) and writes per-world class coverage CSVs to `Saved/FlightForge/`. It expects the project directory to hold a `run-editor.sh` wrapper that launches the editor with the right library path; adapt the script if yours doesn't.
+These tests don't quit the engine; stop it once the log says `Automation Test Queue Empty`. `tools/audit_worlds.sh` does this for every map of a host project (one launch per map, one summary line each) and writes per-world class coverage CSVs to `Saved/FlightForge/` and its logs and a `summary.txt` to `Saved/FlightForge/audit_<engine>/`. It takes `-e src|stock` to pick the host (the patched source engine or the stock one), `-p` for the host project directory, `-o` for the output directory and optional map names; the host project must hold a `run-editor.sh` wrapper that launches the editor with the right library path, so adapt the script if yours doesn't. Per-world exclusions, game modes, rig poses and collision stand-ins are in `tools/audit_worlds.tsv`. `FF_PORT` (default 18600) sets the server port, `FF_MAP_TIMEOUT` the per-map budget in seconds, and `FF_RETRY=0` scores the first launch only. In a running editor the `FlightForge.AuditClasses` console command reports one world's class coverage.
 
 When you add a test, give it a name under one of the three prefixes, a header comment saying what it needs, and the `//{` fold style the other test files use.
 
@@ -128,7 +128,7 @@ The live suites and the sweeps run against a simulator you start yourself, so th
 
 - **Use a dedicated port.** Start the test simulator with `-FlightForgePort=18600` (or any free one) and pass the same to the tests, so a simulator you use for other work is never the one under test. Check with `ss -ltnp` that only one process listens: two listeners on a port split the requests between them and give flaky failures.
 - **Start it clean.** A stopped ROS node leaves its robot in the world; a leftover robot at the origin is read by the rangefinder tests. Restart the simulator before a full run, and give it a few seconds after the port opens (`get_fps` reads 0 until the game mode has ticked).
-- **Pick a world with what you test.** The Warehouse has no sky or day cycle (those tests skip); a world with an Ultra Dynamic Sky does.
+- **Pick a world with what you test.** The Warehouse uses the ordinary-lights fallback: setting the clock works, but weather and an animated day cycle do not, so tests that require Ultra Dynamic Sky skip. Use a world with Ultra Dynamic Sky and Weather for those tests.
 - **Expect rendering costs.** Camera tests wait on real renders; the first frame of a cold camera can take a second or two.
 - **Mind the disk.** A headless run with `-stdout` writes a lot of log, and the derived-data cache grows; a full disk stops the shell as well as the simulator.
 
@@ -137,7 +137,10 @@ The sweeps in `tools/` check things no unit test sees and are run with `PYTHONPA
 | Script | Checks |
 |---|---|
 | `sweep_sky.py` | Weather and time of day on every world of a host project |
-| `sweep_world_names.py` | Every world name the clients know opens its level; offline, it also checks that the C++ and Python world tables agree |
+| `sweep_world_names.py` | Every world `list_worlds` names (or the names given) opens its level, is reported as current and takes a robot |
+| `bench_cameras.py` | Camera render cost per camera type and rig, and raw snapshots for image comparisons across cvar settings; see [Console variables](./cvars.md) |
+| `look_compare.py` | Each colour camera view against the main viewport on the same pose, field of view and size, per scalability level |
+| `lumen_share.py` | Lumen memory and camera warm-up, per-camera Lumen scenes against the shared one |
 | `audit_worlds.sh` | The segmentation tests on every world, see above |
 
 ## Before you hand a change over

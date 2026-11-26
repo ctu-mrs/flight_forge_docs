@@ -13,7 +13,7 @@ Five sim ops read the geometry and labels of the loaded world without a robot or
 | `get_world_origin` | `GetWorldOriginRequest` / `GetWorldOriginResponse` | Where the [ground frame](../concepts/frames-and-units.md#the-ground-frame) origin sits in Unreal coordinates | 1.0 |
 | `get_world_mesh` | `GetWorldMeshRequest` / `GetWorldMeshResponse` | The world's static geometry as a triangle soup | 1.0 |
 | `get_distance_batch` | `GetDistanceBatchRequest` / `GetDistanceBatchResponse` | Distance from points to the nearest collision surface | 1.0 |
-| `get_surface_height` | `GetSurfaceHeightRequest` / `GetSurfaceHeightResponse` | Height of the first surface below each point | 1.1 |
+| `get_surface_height` | `GetSurfaceHeightRequest` / `GetSurfaceHeightResponse` | Height of the first surface below each point (per-point `robot_ids` since 1.8) | 1.1 |
 | `get_class_map` | `GetClassMapRequest` / `GetClassMapResponse` | The segmentation class tree | 1.0 |
 
 All points and results are in the ground frame, in **metres**, right-handed, z up, unless stated otherwise. Every query runs on the simulator's game thread: it holds up the frame for as long as it takes, so use the large ones between flights, not during one.
@@ -28,7 +28,7 @@ A query fails with `no world is loaded` while a [world switch](./built-in-worlds
 ground (m) = ( ue_x - origin_x,  -(ue_y - origin_y),  ue_z - origin_z ) / 100
 ```
 
-For a level with a PlayerStart tagged `UAV` the origin is that PlayerStart's location lowered by 92.12 cm; without one it is `(0, 0, 0)` and the simulator logs a warning. See [Custom worlds](./custom-worlds.md#ground-frame).
+For a level with a PlayerStart (the one tagged `UAV` when there are several) the origin is that PlayerStart's location lowered by 92.12 cm; without one it is `(0, 0, 0)` and the simulator logs a warning. See [Custom worlds](./custom-worlds.md#ground-frame).
 
 <Tabs groupId="client">
 <TabItem value="python" label="Python">
@@ -193,6 +193,7 @@ if (d) {
 |---|---|---|
 | `points` | | `Vec3` ground-frame points in m, at most **100 000** per request. |
 | `ignore_robots` | true | Leave every robot out of the trace, so a robot never reads itself or another robot as ground. |
+| `robot_ids` | empty | Since 1.8. One robot id per point, `-1` for none: each point leaves out only its own robot and counts every other robot as surface. Overrides `ignore_robots`. An unknown id, or a count that differs from `points`, fails the request. |
 
 The reply `heights` holds one float64 per point, in m (ground frame, so 0 is the floor at the origin), in request order.
 
@@ -200,7 +201,7 @@ Rules:
 
 - **What counts as a surface.** Whatever blocks a robot's airframe, the same simple collision geometry the robot's own movement is checked against. It is not the render mesh, and a thin visual-only object does not count.
 - **NaN means no ground.** Nothing was found below the point within 10 km (a hole in the world, or a point outside the level).
-- **The point's z is where the trace starts.** A point at z = 2 over a floor under a slab at 1.9 to 2.1 m reads the slab's top at 2.1 m if the point is above it and the floor if the point is below it. Choose z at the robot's own height to pick the right floor.
+- **The point's z is where the trace starts.** For a slab from 1.9 to 2.1 m over a floor: start above 2.1 m and the answer is the slab top at 2.1 m; start at 2.0 m **inside** the slab and the slab is skipped as penetrating geometry, so the trace continues to the floor; start below 1.9 m and it also finds the floor unless something else intervenes. Choose z at the robot's own height to pick the right floor.
 - **A NaN z starts at the top of the world** (10 km up), so it finds the highest surface, a roof first.
 - **Geometry the trace starts inside, and back faces, are skipped.** A point inside a box reads the surface below the box, up to eight overlapping or hollow pieces deep.
 - **A batch costs one game-thread hop.** It waits for the next frame, so the cost grows with the frame time: a five-point batch took about 2 ms at 550 fps.
@@ -224,6 +225,9 @@ roof = sim.surface_height([(0.0, 0.0), (4.0, 2.0)])
 
 # count robots as ground too
 h = sim.surface_height([(0.0, 0.0, 5.0)], ignore_robots=False)
+
+# robot 0 under its own point, robot 1 under the second; each sees the other as ground
+h = sim.surface_height([(0.0, 0.0, 3.0), (4.0, 2.0, 3.0)], robot_ids=[0, 1])
 ```
 
 </TabItem>
@@ -235,6 +239,7 @@ h = sim.surface_height([(0.0, 0.0, 5.0)], ignore_robots=False)
 std::vector<flightforge::Vec3> points = {{0.0, 0.0, 3.0}, {4.0, 2.0, std::nan("")}};
 
 const auto h = sim.GetSurfaceHeight(points, /*ignore_robots=*/true);
+const auto per_robot = sim.GetSurfaceHeight(points, std::vector<int32_t>{0, 1});  // one robot id per point, -1 for none
 if (h) {
   for (double height : *h) {   // metres; NaN where there is no surface
     if (std::isnan(height)) {
@@ -253,14 +258,14 @@ if (h) {
 
 ## Class map
 
-`get_class_map` returns the tree of segmentation classes the loaded world is labelled with. Segmentation images and lidar labels carry the **leaf** class id of what they see; the class map lets you collapse those ids to a coarser level (`tree` instead of `conifer`) without re-rendering.
+`get_class_map` returns the tree of segmentation classes the loaded world is labelled with. Segmentation images and lidar labels carry the selected registered class id, which can be an internal node if a rule or nearest folder ancestor selects it. The class map lets you collapse those ids to a coarser level (`tree` instead of `conifer`) without re-rendering; already-shallower ids stay unchanged.
 
 | Reply field | Meaning |
 |---|---|
 | `classes` | `ClassEntry` list: `id`, `parent_id` (0 at the top level), `path` such as `vegetation/tree/conifer` |
-| `hash` | A 64-bit hash over all ids and paths; compare it to see whether the tree changed |
+| `hash` | A 64-bit hash of `id=path;` strings; detects id/path changes, but excludes `parent_id`, so parent-only changes leave it unchanged |
 
-Ids are fixed once assigned, so a dataset recorded with id 12 means the same class in later versions. The tree comes from the project's class file; how to extend it is in [Custom worlds](./custom-worlds.md#segmentation-classes). A world without a tagger answers with an empty list and hash 0.
+Ids are fixed once assigned, so a dataset recorded with id 12 means the same class in later versions. The tree comes from the project's class file; how to extend it is in [Custom worlds](./custom-worlds.md#segmentation-classes). A missing tagger answers with an empty list and hash 0. An existing tagger with an empty class list also returns an empty list, but its hash is the FNV-1a offset basis `14695981039346656037`, not 0.
 
 <Tabs groupId="client">
 <TabItem value="python" label="Python">
@@ -275,7 +280,7 @@ classes = sim.class_map()     # {id: {"path": "vegetation/tree/conifer", "parent
 uav = sim.spawn_robot((0.0, 0.0, 2.0), "x500")
 instance_ids, class_ids, stamp = uav.panoptic()
 
-top = sim.collapse_classes(class_ids, depth=1)   # leaf ids -> top level (terrain, vegetation, ...)
+top = sim.collapse_classes(class_ids, depth=1)   # selected ids -> top level (terrain, vegetation, ...)
 ```
 
 </TabItem>

@@ -30,8 +30,8 @@ Configures the default RGB camera from a 640x480 module's datasheet: off-centre 
 (`set_camera_intrinsics`), Brown-Conrady distortion (`set_camera_distortion`), shot and read noise
 (`set_camera_noise`), a 25 ms rolling-shutter readout (`set_rolling_shutter`) and a manual 5 ms, ISO 200
 exposure with motion blur from the shutter (`set_rgb_camera_config(exposure=..., lens=...)`). It then grabs a
-static frame and one while yawing half a turn, writing `realistic_static.png` and `realistic_spinning.png`;
-the second shows the rolling-shutter shear. See [RGB camera](../../guide/sensors/rgb-camera.md).
+static frame, asynchronously teleports the camera from yaw 0 to yaw π and sleeps 50 ms before grabbing a second
+frame, writing `realistic_static.png` and `realistic_spinning.png`; the second shows the rolling-shutter shear. See [RGB camera](../../guide/sensors/rgb-camera.md).
 
 ## event_camera_lockstep.py
 
@@ -52,7 +52,7 @@ and whether the robot crashed. See [Gymnasium environments](gymnasium.md).
 ## instance_segmentation.py
 
 Spawns a ring of 12 cubes 5 m around the robot, reads an instance frame and the id-to-actor map, prints the pixel
-count and actor of each visible instance, and writes a colourised `instance_seg.png`. See
+count and actor for up to the first 20 visible instances, and writes a colourised `instance_seg.png`. See
 [Segmentation](../../guide/sensors/segmentation.md).
 
 ## intrinsics_check.py

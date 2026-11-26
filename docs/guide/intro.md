@@ -6,6 +6,10 @@ slug: /guide
 
 FlightForge is a sensor simulator for aerial and ground robotics research, built on Unreal Engine 5.7 by the Multi-robot Systems group at the Czech Technical University in Prague. It renders photorealistic and procedurally generated worlds, places robots in them and returns what their sensors see: camera images, depth, segmentation, events, lidar scans and ranges.
 
+![An x500 UAV hovering above sand dunes and palms in golden light.](/img/shots/hero.jpg)
+
+*Third-person view of an x500 hovering in DesertOasis at 16:30, shot by a second x500 carrying a 1600x900, 42 degree RGB camera at CINEMATIC quality.*
+
 FlightForge does not simulate vehicle dynamics. Your code, a dynamics model (for example the MRS multirotor simulator or MuJoCo) or a recorded trajectory decides where each robot is; FlightForge places it there, checks for collisions and renders its sensors at that pose. This keeps the simulator usable with any controller, any vehicle model and any time base, including fully deterministic lockstep simulation.
 
 The method and the original evaluation are described in the ICRA 2025 paper [FlightForge: Advancing UAV Research with Procedural Generation of High-Fidelity Simulation and Integrated Autonomy](https://arxiv.org/abs/2502.05038).
@@ -17,14 +21,14 @@ The method and the original evaluation are described in the ICRA 2025 paper [Fli
 - [RGB camera](./sensors/rgb-camera.md) with custom intrinsics, Brown-Conrady distortion, noise, rolling shutter, exposure and lens effects.
 - [Depth camera](./sensors/depth-camera.md), uint16 millimetres.
 - [Stereo camera](./sensors/stereo-camera.md) with a configurable baseline.
-- [Fisheye camera](./sensors/fisheye-camera.md): equidistant, equisolid, stereographic and Kannala-Brandt lenses, up to 220° diagonal field of view.
+- [Fisheye camera](./sensors/fisheye-camera.md): equidistant, equisolid, stereographic and Kannala-Brandt lenses, up to 220° full image-circle field of view (fitted to the image's short side by default, or its diagonal with `full_frame = true`).
 - [Event camera](./sensors/event-camera.md) with a per-pixel model running on the GPU.
 - [Segmentation](./sensors/segmentation.md): per-pixel instance ids with a class id per pixel, plus a hierarchical class map.
 - [Lidar](./sensors/lidar.md): raster (Ouster-style) and non-repetitive Livox scan patterns, with intensity, class and instance channels.
 - [Rangefinder](./sensors/rangefinder.md).
 - [Device presets](./sensors/devices.md) with datasheet parameters and housing meshes, such as `realsense_d435i`, `ouster_os1_64`, `livox_mid360` and `davis346`.
 
-**Robots** are described by a YAML file of links, joints and mounts rather than hard-coded classes, so multirotors, fixed-wing aircraft, ground robots and generic rigid bodies use the same API. Sensors attach to any link or named mount. See [Robots](./concepts/robots.md) and the [robot description reference](../api/robot-description.md).
+**Robots** use built-in quadrotor frames or external glTF models. The generic robot API describes the root link and propeller joints returned by `get_description`; in the current 1.x implementation, sensors attach to `base_link` only, and custom multi-link descriptions and named mounts are reserved wire fields rather than supported input. See [Robots](./concepts/robots.md) and the [robot description reference](../api/robot-description.md).
 
 **Worlds** include forests, a valley, a warehouse, a cave, an airbase and race tracks, plus an [infinite procedural forest](./worlds/procedural-forest.md) with adjustable density and hilliness, [weather and time of day](./worlds/weather-and-daytime.md), and support for [Gaussian-splat scenes](./worlds/gaussian-splats.md). See [Built-in worlds](./worlds/built-in-worlds.md).
 
@@ -65,6 +69,10 @@ All quantities on the wire use one convention: metres, seconds, radians per seco
 | [ctu-mrs/mrs_uav_unreal_simulation](https://github.com/ctu-mrs/mrs_uav_unreal_simulation) | The ROS 2 package `mrs_uav_flightforge_simulator`, which runs the multirotor dynamics, publishes sensors as ROS topics and integrates with the [MRS UAV System](https://github.com/ctu-mrs/mrs_uav_system). See [ROS 2 client](../clients/ros/install.md). |
 
 Most users only need a packaged simulator binary and one client. The packaged binary requires no Unreal Engine installation.
+
+:::warning API 1.x release status
+This site describes the API 1.x development branches. As of 2026-11-13, the public repositories do not publish their `v1.0` branches, a 1.x simulator package, or the `flightforge` Python package on PyPI. Source-install commands therefore require access to those development branches; the public V0.11 releases use the incompatible 0.x API. See [Run the simulator](./getting-started/run-the-simulator.md) and [Migrating from 0.x](./migrating-from-0x.md).
+:::
 
 ## Where to go next
 

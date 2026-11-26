@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 The fisheye camera (`SensorType.FISHEYE_CAMERA`, id 7) produces wide-angle images up to **220°**. It renders five 95° pinhole views around the camera (front, left, right, up, down) and resamples them per pixel through the chosen lens model, so the projection is exact rather than a post-hoc warp of a single wide render. Pixels outside the image circle are black.
 
+![Circular 180 degree fisheye image with the airframe arms visible at the top.](/img/shots/fisheye.jpg)
+
+*Fisheye camera frame in erding_airbase at 15:30, HIGH quality, 720x720, 180 degree field of view, mounted at (0.25, 0, 0).*
+
 ## Lens models
 
 `lens` (`FisheyeLens`) selects how the angle θ from the optical axis maps to the radius r in the image:
@@ -40,7 +44,7 @@ With `intrinsics.use_custom = true`, `fx`, `fy` are pixels per radian of θ and 
 
 The five internal views are square, with a side of half the longer image side rounded up to a power of two and clamped to 256–1024 px.
 
-`get_camera_info` reports a fisheye with its `projection` (`FISHEYE_*`), `fx`/`fy` in px per radian, and `distortion_model = equidistant` with four coefficients: the closed-form lenses are expressed as their equivalent Kannala-Brandt series, so any of them can be fed to tools that expect OpenCV's fisheye model.
+`get_camera_info` reports a fisheye with its `projection` (`FISHEYE_*`), `fx`/`fy` in px per radian, and `distortion_model = equidistant` with four coefficients. Equisolid and stereographic projections are represented by **four-coefficient truncated Taylor approximations** (through θ⁹), not exact algebraic equivalents of their closed forms. OpenCV-compatible tools can consume them, but expect series-truncation error near wide-angle extremes.
 
 ## Output: `FisheyeCameraDataResponse`
 
@@ -106,7 +110,7 @@ Publishes `/<uav>/fisheye_<i>/image_raw` and `/<uav>/fisheye_<i>/camera_info`.
 
 ## Performance
 
-Five scene renders per frame: the most expensive camera. Keep `capture_rate` at the rate you read, and prefer a pinhole camera when the field of view allows it.
+Five scene renders per frame: the most expensive camera. Keep `capture_rate` at the rate you read, and prefer a pinhole camera when the field of view allows it. The render resolution follows the viewport like the RGB camera's, see [Look](./rgb-camera.md#look).
 
 ## Limitations
 

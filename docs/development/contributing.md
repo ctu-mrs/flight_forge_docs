@@ -7,7 +7,7 @@ This page is the working agreement for changes to the three repositories: where 
 
 ## Branches
 
-API 1.x lives on the `v1.0` branch of each repository (`flight_forge`, `mrs_flight_forge_connector`, `mrs_uav_unreal_simulation`). `master` and the older branches carry the 0.x line. Start work from `v1.0` and open pull requests against it. Keep a branch to one topic, and keep each repository's `v1.0` buildable and passing its tests: the three have to be green together, because a mismatched pair fails at connect time.
+API 1.x lives on the `v1.0` branch of each repository (`flight_forge`, `mrs_flight_forge_connector`, `mrs_uav_unreal_simulation`). `master` and the older branches carry the 0.x line. As of 2026-11-13 none of the three public repositories publishes `v1.0`, so these instructions require a published branch or development-branch access; do not substitute the incompatible `master` code. Start work from an accessible `v1.0` checkout and open pull requests against it. Keep a branch to one topic, and keep each repository's `v1.0` buildable and passing its tests: the three have to be green together, because a mismatched pair fails at connect time.
 
 The connector is checked out inside the plugin repository's working tree (`mrs_flight_forge_connector/`, ignored by the plugin's git) for development. `tools/generate_wire.sh` and the connector's mirror tests rely on that layout, see [Adding an op](./adding-an-op.md).
 

@@ -80,7 +80,7 @@ The project directory is the Unreal project's directory (`FPaths::ProjectDir()`)
 | `orientation` | vector `roll, pitch, yaw` | `[0, 0, 0]` | Degrees. See [Frames](#frames) for the convention. |
 | `scale` | vector `x, y, z`, or one number | `[1, 1, 1]`, or the library's `scale` for a library object | Scale per axis of the asset's local frame. A single number scales all three axes. |
 | `class` | string | none | Segmentation class, as a class-tree path (`prop/box`, any case) or a bare id (`"62"`). It is used only when `stencil` is absent. A class that is not in the world's class tree is ignored with a warning, and the object is classified automatically. |
-| `stencil` | integer | none (automatic) | Segmentation class id, forced on the object. Overrides `class` and every tagging rule. Also written to the custom-depth stencil that the legacy segmentation camera reads, so keep it within 0–255. |
+| `stencil` | integer | none (automatic) | Segmentation class id, forced on the object. Overrides `class` and every tagging rule. Also written to the custom-depth stencil, so keep it within 0–255. |
 
 Without `class` or `stencil`, an object is classified by the world's tagging rules like any level actor. See [Segmentation](../guide/sensors/segmentation.md).
 
@@ -95,7 +95,7 @@ orientation: {roll: 0, pitch: 0, yaw: 90}     # orientation uses roll / pitch / 
 scale: 2                                       # a single number repeats on all three axes
 ```
 
-`origin_offset` and `position` use the keys `x`, `y` and `z`. `orientation` uses `roll`, `pitch` and `yaw`. `scale` uses `x`, `y` and `z`.
+`origin_offset` and `position` use the keys `x`, `y` and `z`. `orientation` uses `roll`, `pitch` and `yaw`. `scale` uses `x`, `y` and `z`. The scalar form is accepted for **every** vector field and repeats the number on all three components, not only for `scale` (for example `position: 1.0` means `[1.0, 1.0, 1.0]`).
 
 ## Frames
 
@@ -163,7 +163,7 @@ For each object:
 - **`asset`** is written exactly as it was given when the object was spawned, for example a `lib:` name or a bare glTF name.
 - **`position`** and **`orientation`** are written as sequences in the ground frame. For library objects, `position` is the base.
 - **`scale`** is written only when it differs from 1.
-- **`stencil`** is always written: the class id the object carries, whether it was set explicitly or assigned by the tagger. `class` is added when that id is in the class tree, so a re-spawn keeps the same segmentation.
+- **`stencil`** is written only when it is nonnegative: the class id the object carries, whether set explicitly or assigned by the tagger. It can be absent, for example when the world has no segmentation tagger. `class` is added when that id is in the class tree, so a re-spawn keeps the same segmentation when a stencil is available.
 - `search_paths`, `model_paths` and `origin_offset` are **not** written.
 
 :::caution Round-trip limits

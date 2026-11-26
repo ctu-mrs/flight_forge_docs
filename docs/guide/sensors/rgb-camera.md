@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 The RGB camera (`SensorType.RGB_CAMERA`, id 0) renders the scene through an Unreal scene capture as an ideal pinhole camera, then optionally applies a real camera's imperfections: Brown-Conrady lens distortion, a rolling shutter, sensor noise, manual exposure and lens effects. Its calibration is exact and available through [`get_camera_info`](./overview.md), which makes it suitable for visual odometry and calibration work.
 
+![Frame from the RGB camera of a hovering UAV over an airfield.](/img/shots/rgb-camera.jpg)
+
+*RGB camera frame in erding_airbase at 15:30, HIGH quality, 1280x720, 90 degree field of view, mounted at (0.25, 0, 0) on an x500 hovering at 8 m.*
+
 ## Configuration: `RgbCameraConfig`
 
 Read it with `get_rgb_camera_config`, change fields, send it back with `set_rgb_camera_config`. The set op **replaces the whole config**, so always read-modify-write; a table built from scratch has `fov = 0` and `width = 0` and is rejected. The Python client does the read-modify-write for you.
@@ -32,7 +36,13 @@ Read it with `get_rgb_camera_config`, change fields, send it back with `set_rgb_
 | `noise` | | disabled | `enable`; per-pixel σ = √(`shot_scale` · signal + `read_sigma`²) with signal in [0, 1] (defaults `shot_scale` 0.0002, `read_sigma` 0.003), plus per-row banding `row_sigma` (default 0). |
 | `rolling_shutter` | | disabled | `enable`, `readout_time` (s, top row to bottom, default 0.03). First order: rows are shifted by the camera's rotation during readout; translation is not modelled. |
 | `exposure` | | auto | `manual`; with it, `shutter_time` (s, default 1/120), `iso` (default 100) and `ev_compensation` (EV) replace auto-exposure, and `lens.fstop` applies. |
-| `lens` | | | `fstop` (default 4), `focal_distance` (m, ≤ 0 disables depth of field, default 0), `sensor_width_mm` (default 23.76), `vignette_intensity` (0), `chromatic_aberration` (0), `bloom_intensity` (0.675), `lens_flare_intensity` (0), `white_temp` (K, ≤ 0 keeps the engine default) and `white_tint`, `motion_blur_from_shutter` (blur length from shutter time / frame time, manual exposure only). |
+| `lens` | | | `fstop` (default 4), `focal_distance` (m, ≤ 0 disables depth of field, default 0), `sensor_width_mm` (default 23.76), `vignette_intensity`, `chromatic_aberration`, `bloom_intensity` and `lens_flare_intensity` (each default -1: below 0 keeps the world's value, as the viewport shows it), `white_temp` (K, ≤ 0 keeps the engine default) and `white_tint`, `motion_blur_from_shutter` (blur length from shutter time / frame time, manual exposure only). |
+
+### Look
+
+RGB, stereo and fisheye cameras match the main viewport's look (post-process chain, Lumen, screen percentage) at every scalability level. The render resolution follows the viewport's screen percentage (50, 71, 87, 100 and 100 % from `low` to `cinematic`), or the console variable `FlightForge.Camera.ScreenPercentage`: a percentage of the image, upscaled by the anti-aliasing method; 0 (default) keeps the viewport's. `-FlightForgeCameraScreenPercentage=<pct>` sets it from the command line. Depth, segmentation and other non-look captures always render at 100 %. See [Performance](../performance.md).
+
+To compare a camera against what the viewport draws from the same pose, [`get_viewport_image`](../../api/sim-ops.md#get_viewport_image) with the robot and the camera's `sensor_id` (and `view` for a stereo eye or fisheye face) puts the main viewport on that camera's pose, field of view and image size and returns its next frame; `release` gives the viewport its own view back. It is refused when the main viewport is off (the no-viewport mode). In Python: `viewport_image(robot, sensor_id)` and `release_viewport()`.
 
 ## Output: `RgbCameraDataResponse`
 

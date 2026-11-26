@@ -100,7 +100,7 @@ Server handlers run on connection threads. Anything that touches a `UObject` (ac
 
 - `FInstruction<T>` wraps a `std::function<void(T&)>` and an atomic `Finished` flag.
 - `TInstructionQueue<T>` is a multi-producer, single-consumer `TQueue` of shared instruction pointers. Every connection thread may enqueue, and only the owner's game thread dequeues.
-- Owners: `AFlightForgeGameModeBase`, `ARobotPawn`, and each camera class (`URgbCamera`, `UDepthCamera`, `UStereoCamera`, `UFisheyeCamera`, `UEventCamera`, `URgbSegCamera`, `USegIdCamera`).
+- Owners: `AFlightForgeGameModeBase`, `ARobotPawn`, and each camera class (`URgbCamera`, `UDepthCamera`, `UStereoCamera`, `UFisheyeCamera`, `UEventCamera`, `USegIdCamera`).
 - The owners drain their queues every tick: the game mode in `Tick()` via `PumpInstructions()`, the pawn in `DrainInstructions()` (which also drains every sensor's queue), each camera at the start of `TickComponent()`.
 
 `SimServerInternal.h` gives handlers two helpers:
@@ -176,7 +176,6 @@ classDiagram
   UCamera <|-- UStereoCamera
   UCamera <|-- UFisheyeCamera
   UCamera <|-- UEventCamera
-  UCamera <|-- URgbSegCamera
   UCamera <|-- USegIdCamera
   class USensor {
     +GetData(Request, Reply)
@@ -222,8 +221,11 @@ classDiagram
 | `SkyControl` | Time of day and weather through Ultra Dynamic Sky, SunSky, or the level's own lights (a `UWorldSubsystem`, game thread only) |
 | `WorldMeshExtractor` | The world's static geometry as a triangle soup, for `get_world_mesh` |
 | `DistanceFieldQuery` | Exact distance to the nearest collision surface, for `get_distance_batch` |
-| `SurfaceHeightQuery` | Downward traces, for `get_surface_height` |
+| `SurfaceHeightQuery` | Downward traces, for `get_surface_height`; with `robot_ids`, each point leaves out only its own robot |
+| `WorldCatalog` | The maps under `/Game` that this build can open, scanned once, for `list_worlds` and for resolving the `level` of `switch_world` |
 | `ExternalModelConfig` | Reads a user model's propeller sidecar |
+
+Rendering helpers in the module: `UViewportMatch` puts the main viewport on a camera's pose, field of view and image size for [`get_viewport_image`](../api/sim-ops.md#get_viewport_image); `FViewportMode` implements `FlightForge.NoViewport`; `GpuWatchdog` exits the simulator when the render thread stops taking commands. Their variables are in [Console variables](./cvars.md).
 
 `LivoxPattern` (in the module root) loads the Livox scan patterns from `Content/Lidar/*.ffpat` once per process.
 
@@ -235,5 +237,8 @@ classDiagram
 | `FCameraReadback` | One in-flight GPU readback: 8-bit, half-float or luminance pixels, with the stamp of the render that produced them |
 | `FSegIdViewExtension` (`SegIdPass`) | The instance-id mesh pass: draws each primitive's id into an 8-bit target at `PrePostProcessPass`, depth-tested against scene depth, and resolves Nanite through the stencil fallback or, with the [engine patch](./engine-patch.md), the Nanite raster |
 | `EventGen` | The event camera's GPU pixel model (`Shaders/EventGen.usf`) |
+| `FLidarRayTraceViewExtension` (`LidarRayTrace`) | The GPU lidar backend: traces the rays against the scene's ray-tracing acceleration structure from inside a scene capture's frame |
+| `LumenViewOrigins` | Keeps Lumen cards around every view that rendered recently and, on a patched engine, shares a robot's radiance cache; see [Console variables](./cvars.md#lumen) |
+| `MultiViewRender` | Copies each tile of a multi-view atlas (a stereo or fisheye camera's views, or a robot's batched rgb cameras) to its own render target |
 
 Shader sources live in `FlightForgePlugin/Shaders/` and are addressed as `/FlightForgePlugin/<file>.usf`.

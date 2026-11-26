@@ -3,7 +3,15 @@ title: Gaussian splats (ModelForge)
 sidebar_position: 8
 ---
 
-A scene captured as a 3D Gaussian splat can be used as a FlightForge world. The splat is drawn by the **ModelForge** Unreal plugin (`ModelForgeSplat`, TBD: public download and documentation link), which sits beside the FlightForge plugin in the host project. FlightForge itself has no splat code: it renders the scene through its normal cameras and queries its collision geometry like any other level.
+A scene captured as a 3D Gaussian splat can be used as a FlightForge world. The splat is drawn by the **ModelForge** Unreal plugin (`ModelForgeSplat`), which sits beside the FlightForge plugin in the host project. FlightForge itself has no splat code: it renders the scene through its normal cameras and queries its collision geometry like any other level. ModelForge is a separate dependency and is not included in the FlightForge repositories; no public ModelForge download or documentation was found during this audit.
+
+![A Gaussian-splat reconstruction of a graffiti-covered hall with camping gear in front.](/img/shots/splat-world.jpg)
+
+*ModelForge splat world MF_Berlin at HIGH quality: get_viewport_image taken from a 1600x900, 75 degree RGB camera pose 9 m from a hovering x500.*
+
+![The viewport image beside the RGB sensor frame from the same pose, the sensor frame looking hazier.](/img/shots/splat-compare.jpg)
+
+*MF_Berlin at HIGH quality from the same 1600x900, 75 degree camera pose: get_viewport_image (left) and the RGB sensor read (right).*
 
 :::note Status
 This integration has been tried with one captured scene and one version of the ModelForge plugin (0.13.0). It is a working setup, not a supported feature. Treat the limits below as the current state.
@@ -22,8 +30,8 @@ The splat is a rendering effect; the physics and the ray-traced sensors see only
 ## What does not work
 
 - **The depth camera sees nothing.** It reads the engine's scene depth, and the splat is drawn in a post-process step that writes no depth; the collision mesh is invisible to cameras. See the [depth camera](../sensors/depth-camera.md).
-- **Level of detail follows the main viewport only.** The plugin's splat detail cut is computed for the main view, and scene captures are skipped. A drone camera far from where the main viewport looks may therefore draw a coarser splat than expected.
-- Segmentation, weather and time of day on splat scenes have not been checked: TBD.
+- **Level of detail follows the main viewport only.** The plugin's splat detail cut is computed for the main view, and scene captures are skipped. A drone camera far from where the main viewport looks may therefore draw a coarser splat than expected. [`get_viewport_image`](../../api/sim-ops.md#get_viewport_image) puts the viewport on a camera's pose and returns its frame, which shows the viewport's own look from that spot.
+- **Segmentation, weather and time of day are unverified on splat scenes.** The tested integration did not establish whether splat pixels receive usable segmentation ids, or whether a particular imported scene includes a supported sky system or movable lights. Inspect an instance-segmentation capture and its instance map (or an RGB segmentation capture) to check the pixels themselves; `get_class_map` only interprets ids and can be nonempty even when every splat pixel is unlabelled. Use `get_daytime` for the sky check.
 
 ## Setting up a splat world
 

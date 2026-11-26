@@ -3,7 +3,7 @@ title: Robot ops
 sidebar_position: 4
 ---
 
-Robot ops address one robot through `Request.robot_id`, which is required; a missing id fails with `<Op> needs a robot_id` and an unknown or removed robot with `no robot N` (see [Addressing](./protocol.md#addressing)). Robots are created and destroyed by [`spawn_robot` and `remove_robot`](./sim-ops.md#spawn_robot). Sensors are added here, but their configuration and data are on [Sensor ops](./sensor-ops.md). Tables such as `RobotState` and `Pose` are on [Schema types](./schema-types.md).
+Robot ops address one robot through `Request.robot_id`, which is required; a missing id fails with `<Op> needs a robot_id` and an unknown or removed robot with `no robot N` (a robot removed by [`switch_world`](./sim-ops.md#switch_world) gets an error that names the switch; see [Addressing](./protocol.md#addressing)). Robots are created and destroyed by [`spawn_robot` and `remove_robot`](./sim-ops.md#spawn_robot). Sensors are added here, but their configuration and data are on [Sensor ops](./sensor-ops.md). Tables such as `RobotState` and `Pose` are on [Schema types](./schema-types.md).
 
 Conventions: poses are in the ground frame, positions in metres, angles in radians, times in simulated seconds; see [Frames and units](../guide/concepts/frames-and-units.md). "Reply: none" means `ok = true` with `body_type = NONE`.
 
@@ -112,9 +112,9 @@ Addressing: robot. Reply: none.
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `samples` | `[TrajectorySample]` | `t` (`double`, s, simulated time, ascending) and `state` (`RobotState`) |
+| `samples` | `[TrajectorySample]` | `t` (`double`, s, simulated time, nondecreasing) and `state` (`RobotState`) |
 
-The robot follows the samples by itself, so the client does not need to stream poses. On every tick, with the simulated time `t_now`, the base pose is linearly interpolated (positions) and spherically interpolated (orientations) between the samples around `t_now`. Before the first sample the robot holds the first pose and after the last sample it holds the last one. The call **replaces** any trajectory in progress; an empty `samples` clears it. The trajectory is applied as a teleport each tick, without collision checks.
+The robot follows the samples by itself, so the client does not need to stream poses. Equal adjacent timestamps are accepted; only decreasing time is rejected. On every tick, with the simulated time `t_now`, the base pose is linearly interpolated (positions) and spherically interpolated (orientations) between the samples around `t_now`. Before the first sample the robot holds the first pose and after the last sample it holds the last one. The call **replaces** any trajectory in progress; an empty `samples` clears it. The trajectory is applied as a teleport each tick, without collision checks. Sample base poses are retained; `base_linear_velocity` and `base_angular_velocity`, if present, are accepted but discarded.
 
 Errors: `every trajectory sample needs a base pose`; `trajectory samples carry base poses only for now` when a sample has `joint_positions`, `joint_velocities` or `link_poses`; `trajectory samples must be in ascending t`. The call returns when the trajectory is stored, not when it has been followed. Takes the robot's state lock.
 
@@ -154,7 +154,7 @@ Addressing: robot. Reply: `AddSensorResponse`.
 |---|---|---|
 | `sensor_id` | `int` | id for `Request.sensor_id` |
 
-The first sensor of a type becomes the robot's default sensor for that type. Errors: `unknown sensor type N`; `the sensor could not be created`; `sensors attach to base_link only for now, not 'X'` for any other `link`; `the robot has no mount 'X'` for any non-empty `mount`, because robots currently declare no mounts. Takes the robot's state lock.
+The first sensor of a type becomes the robot's default sensor for that type. Removing that default clears the designation without promoting another same-type sensor, so a later unaddressed op creates a new sensor even if one remains. Errors: `unknown sensor type N`; `the sensor could not be created`; `sensors attach to base_link only for now, not 'X'` for any other `link`; `the robot has no mount 'X'` for any non-empty `mount`, because robots currently declare no mounts. Takes the robot's state lock.
 
 ### RemoveSensorRequest \{#remove_sensor\}
 
@@ -200,4 +200,4 @@ Addressing: robot. No fields. Reply: `GetMoveLineVisibleResponse` with `visible`
 
 ### SetMoveLineVisibleRequest \{#set_move_line_visible\}
 
-Addressing: robot. Reply: none. Field `visible` (`bool`). When on, the robot draws a persistent green debug line in the world along the path of every `set_state` that moves its base.
+Addressing: robot. Reply: none. Field `visible` (`bool`). When on, the robot draws a persistent green debug line in the world along the path of every `set_state` or `set_states` update that moves its base.

@@ -106,6 +106,10 @@ What `scale` and `base_z` do when the object is spawned:
 - **`scale`.** Use it for models authored in other units. A model in centimetres needs `scale: 0.01`. It is the default scale whenever a scene entry has no `scale`.
 - **`base_z`.** It makes `position` name the object's **base** instead of its origin. A scene entry with `z: 0` stands the object on the floor, whatever its origin. The offset is multiplied by the object's z scale. `list_spawned_objects`, `move_spawned_object` and `export_scene` use the same base point.
 
+:::caution Unit-scale round trip
+If the library's default scale is not 1 but the object's current scale is exactly 1 (for example after `move_spawned_object` resets it), export omits `scale`. Re-spawning then uses the library default rather than preserving the unit-scale object. Add `scale: [1, 1, 1]` explicitly to that exported entry before re-spawning.
+:::
+
 The library's `class` is only for browsing. It does not set the [segmentation class](../sensors/segmentation.md); use `class` or `stencil` in the scene entry for that.
 
 ### `list_library`

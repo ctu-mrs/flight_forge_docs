@@ -15,7 +15,7 @@ Devices are approximations: the geometry and the main parameters follow the data
 - `list_devices` (`ListDevicesRequest`) returns the library: one `DeviceInfo` (`name`, `description`) per device.
 - `add_device` (`AddDeviceRequest`) adds a device to a robot: `device_name` (case-insensitive), `pose`, `show_mesh`, and `link`/`mount` as for `add_sensor` (leave both empty in 1.x: every sensor sits on `base_link`). The reply, `AddDeviceResponse`, lists the created sensors (`id`, `type`, `link`) **in creation order**.
 
-The `pose` is where the housing's **base** sits, relative to the base link, in metres, with the device looking along +x. Each sensor inside the device is offset from it by the device's own layout, rotated with the pose. An unknown name fails with `unknown device 'X'`.
+The `pose` is where the housing's **base** sits, relative to the base link, in metres, with the device looking along +x. Each sensor inside the device is offset from it by the device's own layout, rotated with the pose. **Exception:** for `garmin_lidar_lite_v3`, the rotated offset is applied but the rangefinder orientation remains identity, so its beam stays along `base_link` −z regardless of the device-pose rotation. An unknown name fails with `unknown device 'X'`.
 
 The sensors a device creates are ordinary sensors: address them by the returned ids, read them with the usual ops, change them with the config ops, remove them with `remove_sensor`. Cameras created by a device take the default `capture_rate` of 30 Hz, which you can change per sensor.
 
@@ -63,7 +63,8 @@ const auto scan   = uav.GetLidarScan(false, false, mid360->front().id);
 <TabItem value="ros" label="ROS 2">
 
 ```yaml
-sensors:
+mrs_uav_flightforge_simulator:
+  # `devices` is a sibling of `sensors`, not a sensor type nested inside it
   devices:
     n_devices: 2
     default:
@@ -98,6 +99,9 @@ The node publishes only RGB, stereo, fisheye and lidar sensors from a device. A 
 | `azure_kinect_dk` | depth camera, RGB camera | Depth 640 × 576, 75° (ideal depth, no time-of-flight noise). RGB 1280 × 720, 90°, 3.2 cm to the left. |
 | `ouster_os0_32` | lidar | 1024 columns × 32 channels, 360° × 90° (±45°), range 50 m, 10 Hz. |
 | `ouster_os1_64` | lidar | 1024 columns × 64 channels, 360° × 45° (±22.5°), range 120 m, 10 Hz. |
+| `ouster_os0_128` | lidar | Rev7. 1024 columns × 128 channels, 360° × 90.8° (±45.4°), range 75 m, 10 Hz. |
+| `ouster_os1_128` | lidar | Rev7. 1024 columns × 128 channels, 360° × 42.4° (±21.2°), range 170 m, 10 Hz. |
+| `ouster_os2_128` | lidar | Rev7. 1024 columns × 128 channels, 360° × 22.5° (±11.25°), range 350 m, 10 Hz. |
 | `livox_mid360` | lidar | Livox pattern `mid360`, range 40 m, 10 Hz. |
 | `livox_avia` | lidar | Livox pattern `avia`, range 190 m, 10 Hz. |
 | `odin1` | lidar, fisheye camera | Lidar 240 columns × 180 rows, 120° × 90°, range 70 m, 10 Hz. Fisheye 1600 × 1296, 173° diagonal, equidistant, image circle fitted to the frame corners. |

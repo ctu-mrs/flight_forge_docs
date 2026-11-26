@@ -18,8 +18,10 @@ The C++ client is the `flight_forge_connector` library in the
 
 ## Build the repository
 
+Use the `v1.0` development branch for the API documented on this site. The public repository does not currently publish that branch, so this command requires development-branch access; a default clone is the older 0.x client.
+
 ```bash
-git clone https://github.com/ctu-mrs/mrs_flight_forge_connector.git
+git clone -b v1.0 https://github.com/ctu-mrs/mrs_flight_forge_connector.git
 cd mrs_flight_forge_connector
 pip install gitman && gitman install     # fetches fpng into .gitman/
 ./build.sh                               # cmake -S . -B build && make -C build
@@ -41,9 +43,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-The tests are `wire_roundtrip` (messages built, verified and read back, no I/O), `unit_tests` (client logic
-against a local fake) and `sim_integration` (the full API against a live simulator; it is skipped, exit code 77,
-when none is running).
+A standalone checkout adds `wire_roundtrip` (messages built, verified and read back, no I/O), `unit_tests` (client logic against a local fake) and `sim_integration` (the full API against a live simulator; skipped with exit code 77 when none is running). When the connector is checked out inside the plugin repository and `tools/generate_wire.sh` is present, CMake additionally registers `wire_mirror_generated`, `wire_mirror_flatbuffers` and `wire_generated_fresh`; these compare generated files and check that regeneration produces no drift. The last builds the pinned `flatc` into `~/.cache` on first use.
 
 ## Link from your own CMake project
 
@@ -116,6 +116,6 @@ int main() {
 | `flight_forge_connector/simulator_client.h` | `SimulatorClient` |
 | `flight_forge_connector/robot_client.h` | `RobotClient` |
 | `flight_forge_connector/data_types.h` | `Status`, `Expected<T>`, geometry and result structs; see [Data types](data-types.md) |
-| `flight_forge_connector/connection.h` | `Connection`, the framed TCP transport |
-| `flight_forge_connector/wire_convert.h` | Conversions between the plain types and the generated `wire::` types |
+| `flight_forge_connector/connection.h` | `Connection`, `Reply` and frame-header helpers; see [Low-level transport and conversion](low-level.md) |
+| `flight_forge_connector/wire_convert.h` | Conversions between plain types and generated `wire::` types, plus `RobotState`/`Image` and bulk-copy helpers |
 | `flight_forge_connector/wire/*_generated.h` | Generated FlatBuffers code for the schema, namespace `flightforge::wire` |

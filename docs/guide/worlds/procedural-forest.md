@@ -8,6 +8,10 @@ import TabItem from '@theme/TabItem';
 
 `infinite_forest` (level `infinite_forest`) is a forest with no edge. It is not a fixed map: terrain and trees are generated in square tiles around every robot as they move. Two sim ops tune the generator:
 
+![Aerial view of a procedurally generated pine forest on rolling terrain.](/img/shots/forest-aerial.jpg)
+
+*infinite_forest at 16:45, HIGH quality, set_forest_density 2 and set_forest_hilly_level 3, from a 1600x900, 75 degree RGB camera 45 m above the ground.*
+
 - `set_forest_density` (`SetForestDensityRequest`, field `level`)
 - `set_forest_hilly_level` (`SetForestHillyLevelRequest`, field `level`)
 
@@ -45,7 +49,7 @@ The density levels select these bands of the PCG density value:
 |---|---|---|---|---|---|---|---|---|---|---|
 | Band | 0.50–0.51 | 0.50–0.52 | 0.50–0.53 | 0.50–0.54 | 0.50–0.55 | 0.40–0.60 | 0.30–0.70 | 0.20–0.80 | 0.10–0.90 | 0.00–1.00 |
 
-How a band translates into trees per hectare depends on the PCG graph: TBD.
+A band is a filter on the PCG graph's density value, not a direct trees-per-hectare setting. The resulting tree count depends on the PCG graph and content in the host project, which are not part of the plugin repository; measure a specific host content version if you need a numerical trees-per-hectare figure.
 
 ## Using it
 
@@ -59,7 +63,6 @@ from flightforge import Simulator
 
 sim = Simulator()
 sim.switch_world("infinite_forest")
-# ... wait for the level, as in "Switching worlds" ...
 sim.set_forest_density(3)
 sim.set_forest_hilly_level(2)
 
@@ -73,7 +76,6 @@ robot = sim.spawn_robot((0.0, 0.0, 2.0))
 flightforge::SimulatorClient sim;
 sim.Connect();
 sim.SwitchWorld("infinite_forest");
-// ... wait for the level ...
 sim.SetForestDensity(3);
 sim.SetForestHillyLevel(2);
 ```

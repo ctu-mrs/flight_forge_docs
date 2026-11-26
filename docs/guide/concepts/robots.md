@@ -22,7 +22,7 @@ Every robot has the same shape on the wire, whatever it is:
 - zero or more **child links** connected to the base by a **joint**. In 1.x the only movable joints are the propellers of a multirotor: `CONTINUOUS` joints about the link's +z axis;
 - a list of **mounts** (named attachment poses for sensors). No robot in 1.x declares mounts, so the list is always empty.
 
-`get_description` returns this structure plus the same information as YAML; its exact format is in the [robot description reference](../../api/robot-description.md).
+`get_description` returns this structure plus an abbreviated YAML representation; the two are not guaranteed to be lossless equivalents for arbitrary external models. Its format is in the [robot description reference](../../api/robot-description.md).
 
 :::warning Inline descriptions are not accepted yet
 `SpawnRobotRequest.description_yaml` and the `mount` field of `add_sensor`/`add_device` exist in the schema, but the simulator rejects them in 1.x ("description_yaml is not supported yet", "the robot has no mount ..."). Spawn robots by name, and attach sensors to `base_link` with a pose.
@@ -50,7 +50,7 @@ A name that is neither a packed frame nor a model on disk falls back to the `x50
 
 ## Spawning, listing and removing
 
-`SpawnRobotRequest` takes a `name`, a `pose` in the ground frame and an optional `label` (your own instance name, e.g. `uav1`), and returns the new `robot_id`. Ids are assigned by the simulator; don't assume they start at 0.
+`SpawnRobotRequest` takes a `name`, a `pose` in the ground frame and an optional `label` (your own instance name, e.g. `uav1`), and returns the new `robot_id`. Ids count up from 0 for the lifetime of the simulator process and are never reused, including after a world switch; always use the returned id rather than predicting it.
 
 The spawn pose is adjusted so the robot does not start inside the world: a pose below the landscape is lifted to 1 m above the terrain, and a robot whose airframe would intersect the surface below its base link is raised until it rests on it.
 
@@ -111,7 +111,7 @@ The ROS node spawns one `x500` per entry of `uav_names`, labelled with the UAV n
 | `links` | `base_link` first, then one link per propeller: `name`, `parent`, `joint_type`, `joint_axis`, `origin` (pose relative to the parent at joint zero), `mesh`. |
 | `joint_names` | The links with a movable joint, **in the order every `joint_*` array uses**. |
 | `mounts` | Always empty in 1.x. |
-| `yaml` | The same description as YAML. |
+| `yaml` | An abbreviated YAML description. Notably, propeller `LinkInfo.origin` can include orientation while this YAML retains only position. |
 
 The built-in quadrotors name their propellers `prop_rl`, `prop_rr`, `prop_fl`, `prop_fr` (rear-left, rear-right, front-left, front-right), in that order. External models append their own propellers, named after the sidecar entries. Always read `joint_names` rather than assuming four.
 
@@ -137,7 +137,7 @@ The simulator does not differentiate poses. `base_linear_velocity` and `base_ang
 `set_state` (`SetStateRequest`) applies any subset of the state; absent fields are left alone.
 
 - `base` teleports the base link.
-- `joint_velocities` sets propeller speeds in rad/s, positive counter-clockwise about the link's +z (seen from above). Fewer values than joints are accepted; more are rejected. Once a client sets speeds, the simulator turns every propeller at the given rate instead of its default idle spin; send zeros to stop them.
+- `joint_velocities` sets propeller speeds in rad/s, positive counter-clockwise about the link's +z (seen from above). Fewer values than joints are accepted; more are rejected. A nonempty array replaces idle animation, but **only the listed propellers advance**; entries beyond it do not continue the default idle spin. Supply a full-length array for independently controlled rates, including zeros for every propeller you want stopped.
 - `base_linear_velocity`, `base_angular_velocity` are stored and echoed by `get_state`.
 - `joint_positions` and `link_poses` are **rejected** in 1.x.
 
@@ -236,7 +236,9 @@ uav.SetTrajectory({});  // release
 
 ## Collisions
 
-A robot's collision flag is set whenever a `set_state` with `collide = true` is stopped by geometry. `get_collision` (`GetCollisionRequest`) returns `collided` and the last `impact_point` (ground frame, m). The flag is sticky: pass `clear = true` and the next read reports only collisions after this one. Respawning a robot clears it.
+A robot's collision flag is set whenever a `set_state` or `set_states` update with `collide = true` is stopped by geometry. `get_collision` (`GetCollisionRequest`) returns `collided`; `impact_point` (ground frame, m) is present **only when `collided = true`**. The high-level clients expose a zero vector when the wire field is absent. The flag is sticky: pass `clear = true` and the next read reports only collisions after this one. Respawning a robot clears it.
+
+The plugin has no dynamics, so it does not crash a robot: that is the client's job. In the ROS node (API 1.8) a crashed UAV falls to the ground and stays down, simulated by the node's own dynamics, and the simulator stays a sensor simulator. The node reports it on the latched `crashed` topic and on `/diagnostics`, and the hardware API refuses to arm it; the simulation and the other UAVs go on. See [MRS UAV System](../../clients/ros/mrs-uav-system.md#ground-landing-and-crashes). For landing on the surface under a UAV, `get_surface_height` takes a `robot_ids` entry per point so each UAV leaves out only itself, see [World queries](../worlds/world-queries.md#surface-height).
 
 <Tabs groupId="client">
 <TabItem value="python" label="Python">

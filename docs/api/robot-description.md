@@ -5,7 +5,7 @@ sidebar_position: 7
 
 Two YAML documents describe robots in FlightForge 1.x:
 
-1. the **robot description** the simulator returns from `get_description` (`GetDescriptionResponse.yaml`), which mirrors the structured `links`, `joint_names` and `mounts` fields of the same reply;
+1. the **robot description** the simulator returns from `get_description` (`GetDescriptionResponse.yaml`), an abbreviated representation of the structured `links`, `joint_names` and `mounts` fields rather than a guaranteed lossless serialization;
 2. the **external model sidecar**, a YAML file next to a `.glb` model that tells the simulator where the model's propellers are. This is the only robot YAML the simulator *reads* in 1.x.
 
 For the concepts behind both (links, joints, state order) see [Robots and descriptions](../guide/concepts/robots.md).
@@ -68,7 +68,7 @@ There is no `mounts` key in the YAML; robots have no mounts in 1.x.
 
 ### Structured fields
 
-The same information is available without parsing YAML:
+The structured fields are available without parsing YAML and can be richer than the YAML (notably, `LinkInfo.origin` retains orientation):
 
 | `GetDescriptionResponse` field | Type | Notes |
 |---|---|---|

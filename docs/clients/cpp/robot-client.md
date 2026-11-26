@@ -5,8 +5,7 @@ sidebar_position: 3
 
 `flightforge::RobotClient` (header `flight_forge_connector/robot_client.h`) addresses one spawned robot: state,
 trajectories, collisions, sensors, devices, sensor configs and sensor data. Poses are in the ground frame unless
-stated otherwise; metres, quaternions `(x, y, z, w)`, rad/s. Every call returns a `Status` or `Expected<T>`
-([Data types](data-types.md)).
+stated otherwise; metres, quaternions `(x, y, z, w)`, rad/s. Every request operation returns a `Status` or `Expected<T>` ([Data types](data-types.md)); lifecycle and accessor methods use the ordinary types shown below.
 
 ```cpp
 #include <flight_forge_connector/robot_client.h>
@@ -70,7 +69,7 @@ Status         SetMoveLineVisible(bool visible);
 | `SetStateAsync` | Returns before the state is applied; use it for pose streams. |
 | `SetPose`, `SetPoseAsync` | Shorthand for a state with only `base` set. |
 | `collide` | `true` sweeps the move and stops short of the first hit; `false` teleports. |
-| `SetJointVelocities` | rad/s per joint in `GetDescription().joint_names` order; empty restores the default (propeller) spin. |
+| `SetJointVelocities` | rad/s per revolute joint or m/s per prismatic joint, in `GetDescription().joint_names` order; empty restores the default (propeller) spin. Current built-in multirotors use revolute joints. |
 | `SetTrajectory` | The base follows the samples (`t` in simulated s, ascending), interpolated each tick, and holds the last; empty releases it. |
 | `GetDescription` | `name`, `kind`, `segmentation_class`, `links`, `joint_names`, `mounts`, `yaml`. See [Robot description](../../api/robot-description.md). |
 | `GetCollision` | `CollisionState{collided, impact_point}`; `clear = true` makes the next read report only collisions after this one. |
@@ -102,7 +101,7 @@ Expected<std::vector<wire::CameraInfoT>> GetCameraInfo(int sensor_id = -1);
 
 | Call | Notes |
 |---|---|
-| `AddSensor` | `wire::SensorType::RGB_CAMERA`, `LIDAR`, `RANGEFINDER`, `RGB_SEG_CAMERA`, `STEREO_CAMERA`, `EVENT_CAMERA`, `FISHEYE_CAMERA`, `INSTANCE_SEG_CAMERA`, `DEPTH_CAMERA`. `pose` is relative to `link` (empty is the base link) or to the named `mount`. Returns the sensor id. |
+| `AddSensor` | `wire::SensorType::RGB_CAMERA`, `LIDAR`, `RANGEFINDER`, `STEREO_CAMERA`, `EVENT_CAMERA`, `FISHEYE_CAMERA`, `INSTANCE_SEG_CAMERA`, `DEPTH_CAMERA`. `pose` is relative to `link`; current robots support only empty/`base_link` and an empty `mount`, rejecting other links and named mounts. Returns the sensor id. |
 | `ListSensors` | `SensorInfo{id, type, link}`. |
 | `AddDevice` | Places a device preset from `ListDevices` (e.g. `livox_mid360`, `realsense_d435i`) and returns its sensors in creation order. `show_mesh` shows the housing. |
 | `ListDevices` | `DeviceInfo{name, description}`. |
@@ -126,7 +125,7 @@ Status                               SetLidarConfig(const wire::LidarConfigT& co
 ```
 
 The configs are the FlatBuffers object-API types generated from the schema; their fields are listed in
-[Sensor ops](../../api/sensor-ops.md). The RGB config also configures depth, instance and legacy segmentation
+[Sensor ops](../../api/sensor-ops.md). The RGB config also configures depth and instance segmentation
 cameras. Read, modify, write back:
 
 ```cpp
@@ -141,6 +140,8 @@ if (auto config = robot.GetRgbCameraConfig(); config) {
 }
 ```
 
+`wire::LidarConfigT::backend` is a `wire::LidarBackend`: `AUTO` (0, GPU when the renderer has hardware ray tracing, else CPU), `CPU` (1, traces simple collision) or `GPU` (2, ray traces visible geometry). `GetLidarScan` reports the backend that traced the scan. See [`SetLidarConfigRequest`](../../api/sensor-ops.md#set_lidar_config).
+
 Nested tables (`mount`, `encoding`, `intrinsics`, ...) are `std::unique_ptr`s; build poses with
 `std::make_unique<wire::Pose>(ToWire(pose))` from `wire_convert.h`.
 
@@ -151,7 +152,6 @@ Expected<Image>       GetRgbCameraData(int sensor_id = -1);
 Expected<StereoImage> GetStereoCameraData(int sensor_id = -1);
 Expected<Image>       GetFisheyeCameraData(int sensor_id = -1);
 Expected<DepthImage>  GetDepthCameraData(int sensor_id = -1);
-Expected<Image>       GetRgbSegCameraData(int sensor_id = -1);
 
 Expected<Image>                                GetInstanceSegData(int sensor_id = -1);
 Expected<std::vector<wire::InstanceSegEntryT>> GetInstanceSegMap(int sensor_id = -1);
@@ -163,13 +163,13 @@ Expected<RangefinderReading> GetRangefinderData(int sensor_id = -1);
 
 | Call | Returns |
 |---|---|
-| `GetRgbCameraData`, `GetFisheyeCameraData`, `GetRgbSegCameraData` | `Image`: JPEG by default; with `Compression::NONE`, packed rows in `format` (colour frames arrive `BGRA8` or `BGR8`). |
+| `GetRgbCameraData`, `GetFisheyeCameraData` | `Image`: JPEG by default; with `Compression::NONE`, packed rows in `format` (colour frames arrive `BGRA8`). |
 | `GetStereoCameraData` | `StereoImage{stamp, left, right}`. |
 | `GetDepthCameraData` | `DepthImage{stamp, width, height, mm}`, `uint16` millimetres; 0 invalid or too close, 65535 clamped. |
-| `GetInstanceSegData` | `Image` of format RGBA8; decode it first when `compression` is not `NONE`. Instance id = `R + (G << 8) + (B << 16)`, 0 background; A is the class id. |
-| `GetInstanceSegMap` | `wire::InstanceSegEntryT{id, actor, class_id}`, snapshotted with the last instance frame. |
+| `GetInstanceSegData` | PNG-compressed `RGBA8`; decode it before reading pixels. Instance id = `R + (G << 8) + (B << 16)`, 0 background; A is the class id. |
+| `GetInstanceSegMap` | `wire::InstanceSegEntryT{id, actor, class_id}` from the latest bookkeeping. Not atomic with the latest completed image: a map may describe an upcoming frame while its capture is in flight. |
 | `GetEventCameraData` | `CameraEvents`, the events since the previous call. |
-| `GetLidarScan` | `LidarScan`; `with_intensity` fills `intensity`, `with_labels` fills `class_id` and `instance_id`. |
+| `GetLidarScan` | `LidarScan`; `with_intensity` fills `intensity`, `with_labels` fills `class_id` and `instance_id`; `backend` is the `wire::LidarBackend` that traced the scan. |
 | `GetRangefinderData` | `RangefinderReading{stamp, range}`, m, NaN for no return. |
 
 The client does not decode JPEG or PNG; use your own codec (the [capture_all](cli.md#capture_all) tool uses

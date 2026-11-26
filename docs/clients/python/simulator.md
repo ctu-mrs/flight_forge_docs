@@ -27,7 +27,7 @@ with Simulator() as sim:
 
 ```python
 Simulator(address="127.0.0.1", port=None, *, timeout=10.0, step_timeout=120.0,
-          connect_attempts=1, retry_delay=0.5)
+          switch_timeout=1860.0, connect_attempts=1, retry_delay=0.5)
 ```
 
 | Argument | Meaning |
@@ -36,6 +36,7 @@ Simulator(address="127.0.0.1", port=None, *, timeout=10.0, step_timeout=120.0,
 | `port` | TCP port; `None` takes `FLIGHTFORGE_PORT` from the environment, else 8600. |
 | `timeout` | s to wait for any reply. |
 | `step_timeout` | s to wait for a `step()` reply; also the attribute `sim.step_timeout`. |
+| `switch_timeout` | s to wait for a `switch_world()` reply (31 minutes, just over the simulator's own 30 minute limit); also the attribute `sim.switch_timeout`. |
 | `connect_attempts`, `retry_delay` | Connection attempts and the pause between them, s. |
 
 The constructor connects, calls `info()` and raises `FlightForgeError` if the simulator's API major differs from
@@ -60,7 +61,7 @@ on it. To let requests overlap, give a robot its own connection with `own_connec
 |---|---|---|
 | `time()` | `TimeInfo(wall_time, sim_time, time_dilation)` | s; `sim_time` counts from the start of the level. |
 | `sim_time()` | `(sim_time, time_dilation)` | |
-| `fps()` | `float` | Rendered frames per wall-clock second. |
+| `fps()` | `float` | Engine ticks per simulated second (`1 / DeltaSeconds`). At time dilation below 1 this is higher than the wall-clock frame rate; compare `sim_time` and `wall_time` to measure real throughput. |
 | `set_time_dilation(dilation)` | `float` | Simulated s per wall s; returns the value the engine applied after clamping. |
 | `set_fixed_timestep(dt, adaptive_min_dt=0.0)` | `float` | Every tick advances simulated time by `dt` s; `0` follows the wall clock. `adaptive_min_dt > 0` lets an event camera shrink the step. Returns the applied `dt`. |
 | `set_lockstep(enabled=True)` | `None` | Parks the world paused; from then on it advances only through `step()`. |
@@ -85,19 +86,22 @@ The semantics, including how cameras with a `capture_rate` behave under lockstep
 
 | Method | Returns | Notes |
 |---|---|---|
-| `switch_world(level)` | `None` | A level name, a package path, or a key of `flightforge.WORLD_LEVELS` (for example `"valley"`, `"warehouse"`, `"cave"`). |
+| `list_worlds()` | `WorldList(worlds, current, loading)` | `worlds` is a list of `WorldInfo(name, package, display_name)`; `name` is what `switch_world` takes. `current` is the package of the world that has begun play (empty while none has), `loading` the package a switch in progress is loading. See [`ListWorldsRequest`](../../api/sim-ops.md#list_worlds). |
+| `switch_world(level)` | `SwitchResult(package, removed_robots)` | A name from `list_worlds()`, a package path, or a short name that is unique ignoring case; an unknown name is refused. Returns once the new world ticks. Robots do not survive a switch: `removed_robots` lists the ids that went with the old world. |
 | `set_weather(weather)` | `None` | A `Weather` value or its name (`"sunny"`, `"cloudy"`, `"foggy"`, `"rain"`, `"rain_light"`, `"rain_thunderstorm"`, `"sand_dust_calm"`, `"sand_dust_storm"`, `"snow"`, `"snow_blizzards"`, `"overcast"`). |
 | `set_daytime(hour, minute=0, animate=None)` | `None` | `hour` 0 to 23, `minute` 0 to 59, else `ValueError`. `animate=None` keeps the level's day cycle; `True` runs it at the level's day length (Ultra Dynamic Sky only). |
 | `daytime()` | `(hour, animated, sky)` | `hour` since midnight as a float, NaN on a world lit by its own lights until `set_daytime`; `sky` is `"ultra_dynamic_sky"`, `"sun_sky"` or `"lights"`. An animated clock advances per simulated second and holds while the world is paused. |
+| `viewport_image(robot=None, sensor_id=-1, view=0, raw=True, decode=True)` | `(image, stamp, fov)` | The main viewport after its next frame: RGB (H, W, 3) `uint8`, simulated stamp, horizontal field of view in degrees. With `decode=False` it returns `(Frame, fov)`. With a `robot` (a `Robot` or an id) and a camera's `sensor_id`, the viewport first takes that camera's pose, field of view and image size (`view`: stereo eye, 0 left, or fisheye face) and keeps them until `release_viewport()`. `raw=False` asks for JPEG. See [`GetViewportImageRequest`](../../api/sim-ops.md#get_viewport_image). |
+| `release_viewport()` | `None` | Gives the viewport its own view and window size back. |
 | `set_graphics_settings(quality)` | `None` | A `GraphicsQuality` value or its name: `"low"`, `"medium"`, `"high"`, `"epic"`, `"cinematic"`. |
 | `set_forest_density(level)` | `None` | Procedural forest only. |
 | `set_forest_hilly_level(level)` | `None` | Procedural forest only. |
-| `set_mutual_visibility(enabled)` | `None` | `False` hides every robot from the other robots' sensors, so N robots behave like N separate worlds. |
+| `set_mutual_visibility(enabled)` | `None` | Partial in current 1.x: affects only subsequently spawned robots and only some sensor types; it does not reproduce N independent worlds. See [Mutual visibility](../../guide/concepts/robots.md#mutual-visibility). |
 | `capture_mode()` | `int` (`CaptureMode`) | |
 | `set_capture_mode(mode)` | `None` | A `CaptureMode` value or its name: `"all_frames"`, `"on_movement"`, `"on_demand"`. |
 | `world_origin()` | `numpy` array (3,) | Where the ground frame's origin sits in Unreal centimetres; only for aligning with editor coordinates. |
-| `class_map()` | `dict` | The segmentation class tree, `{id: {"path": str, "parent_id": int}}`; sensors emit leaf ids. |
-| `collapse_classes(class_ids, depth)` | `numpy` array | Maps leaf class ids to their ancestor at `depth` (1 is the top level); shallower ids stay. |
+| `class_map()` | `dict` | The segmentation class tree, `{id: {"path": str, "parent_id": int}}`; sensors emit the selected registered id, which can be an internal node. |
+| `collapse_classes(class_ids, depth)` | `numpy` array | Maps class ids to their ancestor at `depth` (1 is the top level); already-shallower ids stay unchanged. |
 
 `set_weather` and `set_daytime` fail with an error containing `has no sky system` on a world without a sky or
 weather system. See [Weather and daytime](../../guide/worlds/weather-and-daytime.md) and
@@ -143,27 +147,26 @@ See [Scene editing](../../guide/worlds/scene-editing.md) and [Object library](..
 
 | Method | Returns | Notes |
 |---|---|---|
-| `world_mesh(center=(0, 0, 0), extent=(0, 0, 0), max_triangles=0)` | `(vertices, faces, truncated, source_count)` | `vertices` (N, 3) `float32` m, `faces` (M, 3) `uint32`. Any `extent` component `<= 0` exports the whole world; `max_triangles` 0 means no cap. |
+| `world_mesh(center=(0, 0, 0), extent=(0, 0, 0), max_triangles=0)` | `(vertices, faces, truncated, source_count)` | `vertices` (N, 3) `float32` m, `faces` (M, 3) `uint32`. Any `extent` component `<= 0` exports the whole world; `max_triangles` 0 uses the server's 2,000,000-triangle cap. |
 | `distance_batch(points, max_radius=5.0, tolerance=0.001, terrain_only=False)` | (N,) `float32` | Distance in m from each (N, 3) point to the nearest collision surface; `max_radius` when nothing is nearer, 0 inside geometry. |
-| `surface_height(points, ignore_robots=True)` | (N,) `float64` | Height in m of the first upward-facing surface below each (N, 2) or (N, 3) point, NaN where there is none. A missing or NaN z traces from the top of the world, so a roof answers. At most 100000 points per call. |
+| `surface_height(points, ignore_robots=True, robot_ids=None)` | (N,) `float64` | Height in m of the first upward-facing surface below each (N, 2) or (N, 3) point, NaN where there is none. A missing or NaN z traces from the top of the world, so a roof answers. At most 100000 points per call. `robot_ids` (API 1.8) is one id per point: point `i` leaves out only that robot (`-1` for none) and stands on every other one; it overrides `ignore_robots`, and a length other than the point count raises `ValueError`. |
 
 ```python
 import numpy as np
 heights = sim.surface_height(np.array([[0.0, 0.0], [10.0, 5.0]]))   # ground under two xy points
 ```
 
-`world_mesh` and `distance_batch` run on the simulator's game thread and block it while they work. See
-[World queries](../../guide/worlds/world-queries.md).
+`world_mesh` and `distance_batch` run on the simulator's game thread and block it while they work. A nonempty `surface_height` input with a shape other than `(N, 2)` or `(N, 3)` raises `ValueError`; a response whose length differs from the point count raises `FlightForgeError`. See [World queries](../../guide/worlds/world-queries.md).
 
 ## Robots
 
 | Method | Returns | Notes |
 |---|---|---|
-| `spawn_robot(position=(0.0, 0.0, 2.0), name="x500", *, orientation=None, label="", description_yaml="", own_connection=False)` | `Robot` | `position` is a `Pose`, or a point with an optional quaternion. `name` is a shipped description (see `flightforge.ROBOT_NAMES`), a library id or a `.glb`; `description_yaml` spawns from an inline description instead. `label` names the instance, e.g. `"uav1"`. |
+| `spawn_robot(position=(0.0, 0.0, 2.0), name="x500", *, orientation=None, label="", description_yaml="", own_connection=False)` | `Robot` | `position` is a `Pose`, or a point with an optional quaternion. `name` is a shipped frame (see `flightforge.ROBOT_NAMES`) or an external `.glb`/`.gltf` model name. The `description_yaml` argument exists, but the current simulator rejects a nonempty value. `label` names the instance, e.g. `"uav1"`. |
 | `robot(robot_id, own_connection=False)` | `Robot` | A handle for a robot that already exists. |
 | `robots()` | `list[RobotInfo]` | `RobotInfo(id, name, kind, label)`; `kind` is a `RobotKind`. |
 | `remove_robot(robot)` | `None` | A `Robot` or a robot id. |
-| `set_states(states, collide=False, wait=True)` | `list[StateResult]` | Many robots in one message. `states` is a dict or a list of pairs, `{Robot or id: RobotState or Pose}`. With `wait=False` the call returns before the states are applied and the result is `[]`. |
+| `set_states(states, collide=False, wait=True)` | `list[StateResult]` | Many robots in one message. `states` is a dict or a list of pairs, `{Robot or id: RobotState or Pose}`. With `wait=False` the request is acknowledged and the result is `[]`; it does not wait for application on the game thread. |
 
 `flightforge.ROBOT_NAMES` lists the shipped names: `x500`, `t650`, `a300`, `robofly`, `wing`, `wing_2`,
 `gimbal`, `empty`, `drone10`, `drone20`. Robot descriptions are covered in
@@ -185,7 +188,6 @@ for r in results:
 |---|---|
 | `API_MAJOR` | 1. |
 | `DEFAULT_PORT` | 8600. |
-| `WORLD_LEVELS` | Friendly world names onto level names. |
 | `ROBOT_NAMES` | Shipped robot names. |
 | `Pose`, `quat_from_rpy`, `rpy_from_quat`, `quat_multiply`, `quat_conjugate`, `quat_rotate` | Geometry; see [Robots](robots.md#poses-and-quaternions). |
 | `message(type_name, **fields)`, `Message` | Build or wrap a wire table by schema name. |

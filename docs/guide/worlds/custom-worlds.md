@@ -14,14 +14,14 @@ Custom levels are made in the Unreal Editor 5.7 of a [host project](../../develo
 | Step | Needed for | Required |
 |---|---|---|
 | [Collision on the geometry](#collision) | lidar, rangefinder, landing, world queries | yes |
-| [A PlayerStart with Player Start Tag `UAV`](#ground-frame) | where z = 0 and the origin are | strongly advised |
+| [A PlayerStart](#ground-frame) | where z = 0 and the origin are | strongly advised |
 | [A sky actor or movable lights](#sky-weather-and-time-of-day) | `set_daytime`, `set_weather` | optional |
 | [Segmentation classes](#segmentation-classes) | class labels in segmentation and lidar | optional |
 | [The map in the build](#getting-the-level-into-a-build) | `switch_world` to find the level | yes |
 
 ## Game mode
 
-You do not need to set a game mode on the level. `switch_world` always opens the level with FlightForge's own game mode (`AFlightForgeGameModeBase`), whatever the map names in its World Settings; a map's own game mode override would otherwise leave the simulator running but unresponsive. The game mode starts the TCP server and owns robots, time and the scene.
+You do not need to set a game mode on the level. `switch_world` always opens the level with FlightForge's own game mode (`AFlightForgeGameModeBase`), whatever the map names in its World Settings; a map's own game mode override would otherwise leave the simulator running but unresponsive. `UFlightForgeGameInstance` creates and owns the listening TCP server, and each loaded level's `AFlightForgeGameModeBase` attaches to that server and owns robots, time and the scene.
 
 If you start the simulator directly in your level instead (for example from the editor, or as the project's default map), the level must use `AFlightForgeGameModeBase`, or a Blueprint derived from it, as its game mode.
 
@@ -43,10 +43,10 @@ See [World queries](./world-queries.md) for the queries that depend on this.
 
 All poses on the wire are in the level's [ground frame](../concepts/frames-and-units.md#the-ground-frame), whose origin is placed by the level:
 
-1. Place a **PlayerStart** actor where robots should start, with its **Player Start Tag** (the tag field of the PlayerStart itself, not an actor tag) set to `UAV`.
+1. Place a **PlayerStart** actor where robots should start. If the level has several, set the **Player Start Tag** (the tag field of the PlayerStart itself, not an actor tag) of the robots' one to `UAV`; otherwise the simulator takes any PlayerStart.
 2. Stand it on the floor. The simulator lowers the PlayerStart's location by 92.12 cm to get the origin, so that z = 0 is the floor it stands on, and a robot spawned at z = 0 rests on the floor.
 
-If there is no PlayerStart with that tag the origin is the level's own origin, and the simulator logs `no PlayerStart tagged "UAV", the ground frame sits at the level origin`. Spawn positions then no longer mean "on the floor".
+If the level has no PlayerStart the origin is the level's own origin, and the simulator logs `the world has no PlayerStart, the ground frame sits at the level origin`. Spawn positions then no longer mean "on the floor".
 
 The game mode reads the PlayerStart when the level starts, so move it in the editor, not at runtime. `get_world_origin` reports where it ended up, in Unreal centimetres (see [World queries](./world-queries.md#world-origin)).
 
@@ -104,31 +104,29 @@ The file is read when a level starts, so restart the level (or the simulator) af
 
 Limits:
 
-- Class ids are 8 bits (1 to 255) while the legacy segmentation camera is supported.
-- The instance camera draws static meshes, landscape and instanced meshes. **Skeletal meshes** and other dynamic-only primitives are not drawn by it.
-- **Nanite** meshes get a slot between 1 and 255 per actor, so a level can have at most 255 distinct Nanite actors labelled; further ones stay unlabelled. Exact Nanite instance ids need a source-built engine with the [engine patch](../../development/engine-patch.md).
-- The legacy RGB segmentation camera needs the project setting **Custom Depth-Stencil Pass** set to **Enabled with Stencil** (`r.CustomDepth=3`). The simulator logs a warning if it is not. Without it that camera returns an unlabelled render.
+- Class ids in the instance camera's image are limited to 1 to 255.
+- The instance camera draws static meshes, landscape, instanced meshes and **skeletal meshes** through its dynamic-mesh path. Primitives using **translucent materials** (for example glass and particles) are skipped.
+- **Nanite** meshes get a slot between 1 and 255 per actor, so a level can have at most 255 distinct Nanite actors labelled; further ones stay unlabelled. These slots live in the custom stencil, so the project needs **Custom Depth-Stencil Pass** set to **Enabled with Stencil** (`r.CustomDepth=3`). Exact Nanite instance ids need a source-built engine with the [engine patch](../../development/engine-patch.md).
 
 See [Segmentation](../sensors/segmentation.md) for the sensors.
 
 ## Getting the level into a build
 
-`switch_world` takes a level name or a package path:
+`list_worlds` returns the maps this build can open, each with a `name` for `switch_world`, its `package` and a `display_name`, plus `current` (the world that has begun play) and `loading`. In the editor it lists the `.umap` files under `/Game`; in a package, the worlds of the cooked asset registry whose package is mounted. Use it to check that your level made it into the build.
 
-- A **level name** (`MyLevel`) must match exactly one map in the build, compared case-insensitively. If two maps share the short name, the switch is ambiguous.
-- A **package path** (`/Game/Worlds/MyLevel/Maps/MyLevel`) is unambiguous. It is preloaded in the background through an empty level and then opened, which is what to use when the short name is not unique.
+`switch_world` takes a name from `list_worlds`, a package path, or a short level name that is unique ignoring case:
 
-`switch_world` replies before it knows whether the level exists, so a wrong name shows up in the simulator log, not in the reply. After the switch, wait for the new world to tick (see [Built-in worlds](./built-in-worlds.md#switching-worlds)), then call `get_daytime` and `get_world_origin` to confirm the level came up with the sky and origin you intended.
+- A **level name** (`MyLevel`) is its map's short name. If two maps share a short name, `list_worlds` names them by package path.
+- A **package path** (`/Game/Worlds/MyLevel/Maps/MyLevel`) is unambiguous, and is what to use when the short name is not unique.
 
-### Using a world name
-
-The short, lower-case **world names** (`warehouse`, `valley`, ...) are not an engine feature. They are a table in each client that maps a name to a level name: `WORLD_LEVELS` in the Python package and `flightforge::WorldName::Name2Level()` in the C++ library. Python's `switch_world` passes any name not in the table through unchanged, and the C++ `SwitchWorld` always does, so for your own level you can use its level name or package path directly:
+`switch_world` resolves the name first and refuses one it does not know ("unknown world") or that matches more than one map ("ambiguous"); the current world stays as it was. It answers once the new world has ticked, with the `package` it loaded and `removed_robots`, the robots that went with the old world. After the switch, call `get_daytime` and `get_world_origin` to confirm the level came up with the sky and origin you intended. See [Built-in worlds](./built-in-worlds.md#switching-worlds).
 
 ```python
+print([w.name for w in sim.list_worlds().worlds])
 sim.switch_world("/Game/Worlds/MyLevel/Maps/MyLevel")
 ```
 
-The ROS node is different: its `world_name` parameter must be a key of the C++ table, and the node exits with `unknown world_name` for anything else. To use your level from the ROS node, add an entry to `Name2Level()` in `include/flight_forge_connector/data_types.h` of the connector (and, to keep clients in step, to `WORLD_LEVELS` in the Python package) and rebuild the node.
+The ROS node reads `world_name` the same way: a name from `list_worlds`, or empty (or `current`) to keep the loaded world. A name the build does not have is fatal and the node logs the names it does have.
 
 ### Packaging
 

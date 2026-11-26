@@ -7,8 +7,7 @@ sidebar_position: 2
 operation: time, worlds, scene objects, world queries and robots. Poses are in the ground frame (x forward,
 y left, z up), metres, quaternions `(x, y, z, w)`.
 
-No call throws. Each returns a [`Status`](data-types.md#results) or an `Expected<T>`: test it as a `bool`, read
-`error` on failure, and dereference (`*r`, `r->`) or read `r.value` on success.
+Each request operation returns a [`Status`](data-types.md#results) or an `Expected<T>` rather than throwing: test it as a `bool`, read `error` on failure, and dereference (`*r`, `r->`) or read `r.value` on success. Lifecycle and accessor methods use the ordinary return types shown below.
 
 ```cpp
 #include <flight_forge_connector/simulator_client.h>
@@ -18,8 +17,8 @@ using namespace flightforge;
 SimulatorClient sim;                       // 127.0.0.1:8600
 if (!sim.Connect(10)) { /* nothing listening */ }
 
-if (const auto status = sim.SwitchWorld("Warehouse"); !status) {
-  std::cerr << status.error << std::endl;
+if (const auto world = sim.SwitchWorld("warehouse"); !world) {
+  std::cerr << world.error << std::endl;
 }
 const auto id = sim.SpawnRobot("x500", Pose::At(0.0, 0.0, 2.0), "uav1");
 ```
@@ -28,7 +27,7 @@ const auto id = sim.SpawnRobot("x500", Pose::At(0.0, 0.0, 2.0), "uav1");
 
 ```cpp
 static constexpr uint16_t kApiMajor = 1;
-static constexpr uint16_t kApiMinor = 3;
+static constexpr uint16_t kApiMinor = 8;
 
 SimulatorClient(const std::string& address = "127.0.0.1", uint16_t port = Connection::kDefaultPort);
 explicit SimulatorClient(std::shared_ptr<Connection> connection);
@@ -37,6 +36,7 @@ bool Connect(int attempts = 1, std::chrono::milliseconds retry_delay = std::chro
 void Disconnect();
 const std::shared_ptr<Connection>& SharedConnection() const;
 void SetStepTimeout(std::chrono::milliseconds timeout);
+void SetSwitchTimeout(std::chrono::milliseconds timeout);
 
 Status            Ping();
 Expected<ApiInfo> GetInfo();
@@ -49,7 +49,7 @@ Expected<ApiInfo> GetInfo();
   Calls on one `Connection` take turns under a mutex; to let requests overlap, give each `RobotClient` its own
   connection (the simulator serves each connection on its own thread).
 - Replies wait 10 s by default; change it with `SharedConnection()->SetReceiveTimeout(...)`. `Step` waits up to
-  `SetStepTimeout` (120 s by default).
+  `SetStepTimeout` (120 s by default); `SwitchWorld` waits up to `SetSwitchTimeout` (31 minutes by default, just over the simulator's own 30 minute limit on a switch).
 - `GetInfo` returns `ApiInfo{major, minor, schema}`; `schema` is the compiled `flightforge.bfbs`. The client does
   not check the version itself: compare `info->major` with `kApiMajor` after connecting.
 
@@ -67,7 +67,7 @@ Expected<StepResult> Step(uint32_t ticks = 1);
 | Call | Notes |
 |---|---|
 | `GetTime` | `TimeInfo{wall_time, sim_time, time_dilation}`, s; `sim_time` since the level began. |
-| `GetFps` | Rendered frames per wall-clock second. |
+| `GetFps` | Engine ticks per simulated second (`1 / DeltaSeconds`), not wall-clock fps when time is dilated. Compare simulated and wall time to measure real throughput. |
 | `SetTimeDilation` | Simulated s per wall s; returns what the engine applied after its clamp. |
 | `SetFixedTimestep` | Every tick advances simulated time by `dt` s; `0` follows the wall clock. `adaptive_min_dt > 0` lets an event camera shrink the step. Returns the applied `dt`. |
 | `SetLockstep` | Parks the world paused; it then advances only through `Step`. |
@@ -90,11 +90,16 @@ See [Time and lockstep](../../guide/concepts/time-and-lockstep.md).
 ## World
 
 ```cpp
-Status                SwitchWorld(const std::string& level);
+Expected<WorldList>         ListWorlds();
+Expected<SwitchWorldResult> SwitchWorld(const std::string& level);
 Status                SetWeather(wire::Weather weather);
 Status                SetDaytime(int hour, int minute, std::optional<bool> animate = std::nullopt);
 Expected<DaytimeInfo> GetDaytime();
 Status                SetGraphicsSettings(wire::GraphicsQuality quality);
+
+Expected<ViewportImage> GetViewportImage(std::optional<int> robot_id = std::nullopt, int sensor_id = -1, int view = 0, bool raw = true);
+Status                  ReleaseViewport();
+
 Status                SetForestDensity(int level);
 Status                SetForestHillyLevel(int level);
 Status                SetMutualVisibility(bool enabled);
@@ -108,16 +113,23 @@ Expected<wire::GetClassMapResponseT> GetClassMap();
 
 | Call | Notes |
 |---|---|
-| `SwitchWorld` | A level name or a full package path. `WorldName::Name2Level()` maps friendly names (`"valley"`, `"warehouse"`, ...) to level names. |
+| `ListWorlds` | `WorldList{worlds, current, loading}`. Each `WorldInfo{name, package, display_name}`; `name` is what `SwitchWorld` takes. `current` is the package of the world that has begun play (empty while none has), `loading` the package a switch in progress is loading. See [`ListWorldsRequest`](../../api/sim-ops.md#list_worlds). |
+| `SwitchWorld` | A name from `ListWorlds`, a package path, or a short name that is unique ignoring case. An unknown name is refused. Returns once the new world ticks, as `SwitchWorldResult{package, removed_robots}`. Robots do not survive a switch: `removed_robots` lists the ids that went with the old world. |
 | `SetWeather` | `wire::Weather::SUNNY`, `CLOUDY`, `FOGGY`, `RAIN`, `RAIN_LIGHT`, `RAIN_THUNDERSTORM`, `SAND_DUST_CALM`, `SAND_DUST_STORM`, `SNOW`, `SNOW_BLIZZARDS`, `OVERCAST`. |
 | `SetDaytime` | `hour` 0 to 23, `minute` 0 to 59, else fails locally with `not a time of day`. `animate` unset keeps the level's day cycle; `true` runs it at the level's day length (Ultra Dynamic Sky only). |
 | `GetDaytime` | `DaytimeInfo{hour, animated, sky}`; `hour` is NaN on a world lit by its own lights until `SetDaytime`; `sky` is `ultra_dynamic_sky`, `sun_sky` or `lights`. |
+| `GetViewportImage` | The main viewport, read after its next frame, as `ViewportImage{image, fov_deg}` (`fov_deg` horizontal). With a `robot_id` and a camera's `sensor_id`, the viewport first takes that camera's pose, field of view and image size (`view`: stereo eye, 0 left, or fisheye face) and keeps them until `ReleaseViewport`. `raw` selects uncompressed pixels over JPEG. |
+| `ReleaseViewport` | Gives the viewport its own view and window size back. See [`GetViewportImageRequest`](../../api/sim-ops.md#get_viewport_image). |
 | `SetGraphicsSettings` | `wire::GraphicsQuality::LOW`, `MEDIUM`, `HIGH`, `EPIC`, `CINEMATIC`. |
 | `SetForestDensity`, `SetForestHillyLevel` | Procedural forest only. |
-| `SetMutualVisibility` | `false` hides every robot from the other robots' sensors. |
+| `SetMutualVisibility` | Partial in current 1.x: applies only to robots spawned subsequently and only some sensor types. See [Mutual visibility](../../guide/concepts/robots.md#mutual-visibility). |
 | `GetCaptureMode`, `SetCaptureMode` | `wire::CaptureMode::ALL_FRAMES`, `ON_MOVEMENT`, `ON_DEMAND`. |
 | `GetWorldOrigin` | The ground frame's origin in Unreal **centimetres**, only for aligning with editor coordinates. |
 | `GetClassMap` | The segmentation class tree (`classes`, each with `id`, `path`, `parent_id`). |
+
+:::warning Breaking change in C++
+`SwitchWorld` returns `Expected<SwitchWorldResult>` instead of `Status` since API 1.7. Code that stores the result in a `Status` or compares it as one must change; testing it as a `bool` still works. The `WorldName::Name2Level()` table is gone: take names from `ListWorlds`.
+:::
 
 `SetWeather` and `SetDaytime` fail with an error containing `has no sky system` on a world without one; treat it
 as a warning if your code runs on several worlds. See
@@ -176,13 +188,14 @@ Expected<std::vector<float>> GetDistanceBatch(const std::vector<std::array<float
                                               double tolerance = 0.001, bool terrain_only = false);
 
 Expected<std::vector<double>> GetSurfaceHeight(const std::vector<Vec3>& points, bool ignore_robots = true);
+Expected<std::vector<double>> GetSurfaceHeight(const std::vector<Vec3>& points, const std::vector<int32_t>& robot_ids);
 ```
 
 | Call | Notes |
 |---|---|
-| `GetWorldMesh` | `WorldMesh{vertices, indices, truncated, source_count}`, vertices in m; any `extent` component `<= 0` takes the whole world. |
+| `GetWorldMesh` | `WorldMesh{vertices, indices, truncated, source_count}`, vertices in m; any `extent` component `<= 0` takes the whole world. `max_triangles = 0` uses the server's 2,000,000-triangle cap. |
 | `GetDistanceBatch` | Distance in m from each point to the nearest collision surface; `max_radius` when nothing is nearer, 0 inside. |
-| `GetSurfaceHeight` | Height in m of the first upward-facing surface below each point, NaN where there is none; a NaN `z` traces from the top of the world. At most 100000 points per call. |
+| `GetSurfaceHeight` | Height in m of the first upward-facing surface below each point, NaN where there is none; a NaN `z` traces from the top of the world. At most 100000 points per call. The `robot_ids` overload (API 1.8) takes one id per point: point `i` leaves out only robot `robot_ids[i]` (`-1` for none) and stands on every other robot; it overrides `ignore_robots`. |
 
 The mesh and distance queries block the simulator's game thread while they run; raise the receive timeout for
 large ones. See [World queries](../../guide/worlds/world-queries.md).
@@ -200,7 +213,7 @@ Expected<std::vector<SetStateResult>> SetStates(const std::vector<std::pair<int,
 
 | Call | Notes |
 |---|---|
-| `SpawnRobot` | `name` is a shipped description (`UavFrameType::KnownNames()`: `x500`, `t650`, `a300`, `robofly`, `wing`, `wing_2`, `gimbal`, `empty`, `drone10`, `drone20`), a library id or a `.glb`. `label` names the instance. Returns the robot id. |
+| `SpawnRobot` | `name` is a shipped frame (`UavFrameType::KnownNames()`: `x500`, `t650`, `a300`, `robofly`, `wing`, `wing_2`, `gimbal`, `empty`, `drone10`, `drone20`) or an external `.glb`/`.gltf` model name. `label` names the instance. Returns the robot id. Inline `description_yaml` is reserved in the wire but not exposed by this C++ method and is rejected by the current simulator. |
 | `ListRobots` | `RobotInfo{id, name, kind, label}`. |
 | `SetStates` | Many robots in one message, as `(robot_id, RobotState)` pairs. The result is empty unless `wait_applied`. |
 

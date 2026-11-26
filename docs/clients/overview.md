@@ -36,8 +36,7 @@ followed by a `Request` or `Response` table. A request names its robot with `rob
 own thread, so several clients, or one client with several connections, can run side by side against one
 simulator.
 
-Every client checks the API major version with `GetInfo` and refuses a simulator whose major differs. The
-current clients speak API 1.3 (see [Versioning](../api/versioning.md)).
+Python checks the API major while constructing `Simulator` and raises on a mismatch. C++ exposes `GetInfo()` and `SimulatorClient::kApiMajor`, but the application must compare them itself, as the quickstarts and `debug_game_mode_cli` demonstrate. The ROS node checks the major at startup. The current clients speak API 1.8 (see [Versioning](../api/versioning.md)).
 
 ## Conventions shared by every client
 
@@ -56,22 +55,25 @@ frame, and sensor mounts are given relative to `<uav>/fcu`.
 | Feature | Python | C++ | ROS 2 node |
 |---|---|---|---|
 | Spawn, list, remove robots | yes | yes | spawns the UAVs in `uav_names` |
-| Spawn from an inline description YAML | `spawn_robot(description_yaml=...)` | no | no |
+| Spawn from an inline description YAML | field exists, but the current simulator rejects it | no | no |
 | Get and set state, async pose streams | yes | yes | streams each UAV's pose |
-| Joint positions and velocities | yes | velocities via `SetJointVelocities`, both via `SetState` | no |
-| Per-link poses in a state | `RobotState.link_poses` | no | no |
+| Joint positions and velocities | velocity supported; position field rejected by the current simulator | velocities via `SetJointVelocities`, both fields via `SetState`; position rejected by the simulator | no |
+| Per-link poses in a state | `RobotState.link_poses` exists, but is rejected by the current simulator | field rejected by the current simulator | no |
 | Many robots in one message (`SetStates`) | yes | yes | used with more than one UAV |
 | Trajectories (`SetTrajectory`) | yes | yes | no |
-| Collisions | yes | yes | crash detection |
+| Collisions | yes | yes | crash detection; a crashed UAV falls to the ground and stays there |
 | Sensors and devices (add, list, remove) | yes | yes | from config |
 | All sensor data and configs | yes | yes | published as topics |
 | Time dilation, fixed timestep, lockstep `Step` | yes | yes | `time_model` |
-| Weather, daytime, graphics, worlds | yes | yes | from config at start-up |
+| Weather, daytime, graphics, worlds (`list_worlds`, `switch_world`) | yes | yes | from config at start-up |
+| Main viewport image (`viewport_image`) | yes | yes | no |
 | Scene editing and object libraries | yes | yes | `scene_files`, `libraries` at start-up |
 | World mesh, distance and surface-height queries | yes | yes | surface height for the ground |
 | Gymnasium environments | yes | no | no |
 | MuJoCo bridge | yes | no | no |
 | Multirotor dynamics | bring your own | bring your own | built in (MRS multirotor model) |
+
+The Python package and generated C++ types expose the whole 1.x schema, so the presence of a method or field does not imply that the current simulator implements it. In particular, custom inline descriptions, named mounts, non-base links, `joint_positions` and `link_poses` are reserved but rejected server-side. See [Robots](../guide/concepts/robots.md) and [Mutual visibility](../guide/concepts/robots.md#mutual-visibility) for implementation limits.
 
 ## Where to go next
 

@@ -5,7 +5,7 @@ sidebar_position: 5
 
 Sensor ops read or configure one sensor of one robot. They need `Request.robot_id` and optionally `Request.sensor_id`. Adding and removing sensors and listing them are [robot ops](./robot-ops.md#sensors); this page covers per-type configuration, data, and camera calibration. The sensors themselves are described in the [sensor guides](../guide/sensors/overview.md). Shared tables (`Image`, `Pose`, the config sub-tables) are on [Schema types](./schema-types.md).
 
-Conventions: sensor poses (`mount`) are relative to the sensor's link, in the sensor frame convention of [Frames and units](../guide/concepts/frames-and-units.md#sensor-frames); stamps are simulated seconds; `NaN` marks a missing value. "Reply: none" means `ok = true` with `body_type = NONE`.
+Conventions: sensor poses (`mount`) are relative to the sensor's link, in the sensor frame convention of [Frames and units](../guide/concepts/frames-and-units.md#sensor-frames); stamps are simulated seconds except event-camera stamps when `EventCameraConfig.use_sim_time = false`, which are wall-clock seconds; `NaN` marks a missing value. "Reply: none" means `ok = true` with `body_type = NONE`.
 
 ## Addressing and sensor types
 
@@ -13,10 +13,10 @@ With `sensor_id`, the op acts on that sensor; without it, on the robot's default
 
 | Op group | Serves |
 |---|---|
-| `get_rgb_camera_config`, `set_rgb_camera_config` | `RGB_CAMERA`; by explicit `sensor_id` also `DEPTH_CAMERA`, `INSTANCE_SEG_CAMERA` and `RGB_SEG_CAMERA`, which share the config table |
+| `get_rgb_camera_config`, `set_rgb_camera_config` | `RGB_CAMERA`; by explicit `sensor_id` also `DEPTH_CAMERA` and `INSTANCE_SEG_CAMERA`, which share the config table |
 | stereo, fisheye, event camera config ops | their own type |
 | `get_lidar_config`, `set_lidar_config` | `LIDAR`, including a lidar whose config has `livox = true` |
-| data ops (`get_..._data`, `get_lidar_scan`, `get_instance_seg_map`) | only their own type: `get_rgb_camera_data` reads `RGB_CAMERA`, `get_depth_camera_data` reads `DEPTH_CAMERA`, `get_rgb_seg_camera_data` reads `RGB_SEG_CAMERA`, `get_instance_seg_data` and `get_instance_seg_map` read `INSTANCE_SEG_CAMERA`, `get_lidar_scan` reads `LIDAR` including Livox, `get_rangefinder_data` reads `RANGEFINDER` |
+| data ops (`get_..._data`, `get_lidar_scan`, `get_instance_seg_map`) | only their own type: `get_rgb_camera_data` reads `RGB_CAMERA`, `get_depth_camera_data` reads `DEPTH_CAMERA`, `get_instance_seg_data` and `get_instance_seg_map` read `INSTANCE_SEG_CAMERA`, `get_lidar_scan` reads `LIDAR` including Livox, `get_rangefinder_data` reads `RANGEFINDER` |
 
 A sensor of another type fails with `robot R has no sensor S that serves <Op>`; a data op on a sensor that the config op would serve (an rgb data op on a depth camera) fails with `sensor S is not the kind <Op> reads`. The rgb config ops without a `sensor_id` always use (or create) an `RGB_CAMERA`; configure a depth or segmentation camera through them by passing its `sensor_id`.
 
@@ -34,7 +34,7 @@ All camera configs carry `mount` (the camera's pose relative to its link, a `Pos
 
 ### Reading frames
 
-A camera data op returns the **latest** completed frame. Reading faster than the capture rate returns the same frame again, with the same `stamp`. In the default capture mode a camera renders only while someone reads it; the first read of an idle or just-created camera therefore fails with `the <kind> camera has no frame yet`, and a client should retry (the server waits about 2 s for a requested frame, see [Timeouts](./protocol.md#timeouts)). `stamp` is the simulated time of the render that produced the frame. `Image.data` is compressed per `Image.compression`: see [`Image`](./schema-types.md#image).
+A camera data op returns the **latest** completed frame. Reading faster than the capture rate returns the same frame again, with the same `stamp`. In the default capture mode a camera renders only while someone reads it; with no buffered frame the read enqueues a capture and waits about 2 s for it (see [Timeouts](./protocol.md#timeouts)). That first read can succeed. `the <kind> camera has no frame yet` is returned only if no frame is available after that wait, in which case retry. `stamp` is the simulated time of the render that produced the frame. `Image.data` is compressed per `Image.compression`: see [`Image`](./schema-types.md#image).
 
 ## RGB camera
 
@@ -55,7 +55,7 @@ Addressing: sensor. Reply: none. Field `config` (`RgbCameraConfig`).
 | `enable_temporal_aa`, `enable_raytracing`, `enable_hdr` | `bool` | | rendering features |
 | `enable_motion_blur`, `motion_blur_amount`, `motion_blur_distortion` | `bool`, `double`, `double` | | motion blur |
 | `exposure` | `CameraExposure` | | manual exposure |
-| `lens` | `CameraLensEffects` | | depth of field, vignette, bloom, white balance |
+| `lens` | `CameraLensEffects` | | depth of field, vignette, bloom, white balance. Since API 1.6 `vignette_intensity`, `chromatic_aberration`, `bloom_intensity` and `lens_flare_intensity` default to `-1`, which keeps the world's value as the main viewport shows it |
 | `intrinsics` | `CameraIntrinsics` | | custom pinhole intrinsics instead of the fov |
 | `distortion` | `CameraDistortion` | | Brown-Conrady lens distortion |
 | `noise` | `CameraNoise` | | shot and read noise |
@@ -71,15 +71,11 @@ Addressing: sensor. No fields. Reply: `RgbCameraDataResponse` (`stamp`, `image`)
 
 ## Depth, segmentation and instance cameras
 
-These cameras are configured through the RGB camera config ops, addressed by `sensor_id`, and read with their own data ops.
+These cameras are configured through the RGB camera config ops, addressed by `sensor_id`, and read with their own data ops. A depth camera stores and returns the `distortion` field but **does not apply it**: depth is projected without distortion and its `CameraInfo` reports zero distortion.
 
 ### GetDepthCameraDataRequest \{#get_depth_camera_data\}
 
 Addressing: sensor. No fields. Reply: `DepthCameraDataResponse` (`stamp`, `image`). The image is `MONO16`, uncompressed, in **millimetres**: 0 means invalid or too close, 65535 means clamped. Errors: `the depth camera has no frame yet`.
-
-### GetRgbSegCameraDataRequest \{#get_rgb_seg_camera_data\}
-
-Addressing: sensor. No fields. Reply: `RgbSegCameraDataResponse` (`stamp`, `image`). The legacy segmentation camera: the image is `BGR8`, and the camera always sends PNG whatever the encoding, because a lossy codec would invent labels. Errors: `the segmentation camera has no frame yet`. Prefer the instance camera for new work; see [Segmentation](../guide/sensors/segmentation.md).
 
 ### GetInstanceSegDataRequest \{#get_instance_seg_data\}
 
@@ -87,7 +83,7 @@ Addressing: sensor. No fields. Reply: `InstanceSegDataResponse` (`stamp`, `image
 
 ### GetInstanceSegMapRequest \{#get_instance_seg_map\}
 
-Addressing: sensor. No fields. Reply: `InstanceSegMapResponse` with `entries`, a vector of `InstanceSegEntry`: `id` (`uint`, the instance id in the image), `actor` (`string`, the actor's name) and `class_id` (`int`, `0` unlabelled). The map is snapshotted together with the last instance image, so the two always agree. It does not trigger a render.
+Addressing: sensor. No fields. Reply: `InstanceSegMapResponse` with `entries`, a vector of `InstanceSegEntry`: `id` (`uint`, the instance id in the image), `actor` (`string`, the actor's name) and `class_id` (`int`, `0` unlabelled). The map is published from the current instance bookkeeping and does not trigger a render. **It is not atomic with the latest completed image:** while a new capture is in flight, its map can already have been published while the previous image is still the newest completed pixel buffer. A map read in that interval can therefore refer to an upcoming image. Strict pixel/map consistency is not guaranteed by the current implementation.
 
 ## Stereo camera
 
@@ -153,7 +149,7 @@ Addressing: sensor. Reply: none. Field `config` (`EventCameraConfig`): `show_deb
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `contrast_threshold_pos`, `contrast_threshold_neg` | `double` | log intensity | ON and OFF event thresholds |
-| `use_sim_time` | `bool` | | timestamp events with simulated time |
+| `use_sim_time` | `bool` | | `true` timestamps with simulated seconds; `false` with `FPlatformTime::Seconds()` wall-clock seconds |
 | `threshold_sigma` | `double` | log intensity | per-pixel standard deviation of the threshold |
 | `refractory_period` | `double` | s | minimum time between events of a pixel |
 | `cutoff_hz` | `double` | Hz | photoreceptor cutoff at full-scale intensity |
@@ -161,7 +157,7 @@ Addressing: sensor. Reply: none. Field `config` (`EventCameraConfig`): `show_deb
 | `shot_noise_rate_hz` | `double` | Hz per pixel | noise events at full scale, up to 4 times more in the dark |
 | `hot_pixel_fraction` | `double` | | fraction of hot pixels |
 | `max_event_rate_hz` | `double` | Hz | readout cap, `0` unlimited |
-| `max_events_per_frame` | `uint` | events | cap per simulated frame |
+| `max_events_per_frame` | `uint` | events | GPU-only buffer capacity; effective value is at least 1024, so 0–1023 behaves as 1024. The current CPU event path ignores this field |
 | `use_gpu` | `bool` | | run the pixel model on the GPU |
 | `seed` | `uint` | | random seed |
 
@@ -173,8 +169,8 @@ Addressing: sensor. No fields. Reply: `EventCameraDataResponse`.
 
 | Response field | Type | Unit | Meaning |
 |---|---|---|---|
-| `base_stamp` | `double` | s, sim | time of the first event of the batch (the last frame's stamp when the batch is empty) |
-| `stamp` | `double` | s, sim | the batch is complete up to here |
+| `base_stamp` | `double` | s, simulated or wall per `use_sim_time` | time of the first event of the batch (the last frame's stamp when the batch is empty) |
+| `stamp` | `double` | s, same clock as `base_stamp` | the batch is complete up to here |
 | `width`, `height` | `uint` | px | sensor size |
 | `dropped` | `uint` | events | lost to the readout cap or a full buffer since the last read |
 | `xyp` | `[uint]` | | per event: `x \| y << 16 \| brighter << 31`, i.e. x in the low 16 bits, y above it, and the polarity bit set for a brightness increase |
@@ -204,8 +200,9 @@ Addressing: sensor. Reply: none. Field `config` (`LidarConfig`).
 | `livox` | `bool` | | follow a Livox scan pattern instead of a raster |
 | `livox_pattern` | `string` | | name of a `Content/Lidar/<name>.ffpat` pattern, without extension; empty for none |
 | `show_sensor_body` | `bool` | | show the sensor's mesh |
+| `backend` | `LidarBackend` | `AUTO` | which tracer scans; see [`LidarBackend`](#lidar-backend). Added in API 1.4 |
 
-Errors: `N x M rays is not a valid lidar grid`; `range X m must be positive`. See [Lidar](../guide/sensors/lidar.md).
+Errors: `N x M rays is not a valid lidar grid`; `range X m must be positive`. Validation accepts singleton dimensions, but meaningful raster scans require at least 2 rays per dimension because angular steps divide by `rays - 1`. An unknown `livox_pattern` is not rejected: it logs an error and later scans succeed with zero points. See [Lidar](../guide/sensors/lidar.md).
 
 ### GetLidarScanRequest \{#get_lidar_scan\}
 
@@ -222,11 +219,24 @@ Addressing: sensor (a Livox lidar is a `LIDAR`). Reply: `LidarScanResponse`.
 | `sensor_pose` | `Pose` | the sensor in the ground frame at scan time |
 | `rows`, `cols` | `uint` | organised raster: `rows` x `cols` points, row-major, row 0 the top beam, column 0 the leftmost. `0` for an unorganised scan (Livox) |
 | `points` | `[Vec3f]` | m, sensor frame, `NaN` for no return |
-| `intensity` | `[int]` | physical-material class per point, `-1` for no return; empty unless requested |
-| `class_id` | `[int]` | semantic class per point, `-1` for no return, `1` for landscape; empty unless requested |
+| `intensity` | `[int]` | physical-material class per point: `-1` for no return **or a hit with no physical material**, 1–6 for recognised materials, 0 for another present material; empty unless requested |
+| `class_id` | `[int]` | semantic class per point: `-1` for no return, `0` for an unlabelled hit, `1` for landscape in the shipped class tree; empty unless requested |
 | `instance_id` | `[uint]` | instance id per point in the instance camera's id space, `0` background; empty unless requested |
+| `backend` | `LidarBackend` | the backend that traced this scan, `CPU` or `GPU`. Added in API 1.4 |
 
-Channels are per point in `points` order. A raster lidar traces its rays on the CPU when it is read.
+Channels are per point in `points` order. The scan is traced by the lidar's backend; `backend` in the reply says which. See [`LidarBackend`](#lidar-backend).
+
+#### LidarBackend \{#lidar-backend\}
+
+Added in API 1.4. `LidarConfig.backend` chooses what traces the rays:
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `AUTO` | the GPU when the renderer has hardware ray tracing, else the CPU. The default |
+| 1 | `CPU` | simple collision geometry |
+| 2 | `GPU` | ray tracing against the visible scene geometry |
+
+`set_lidar_config` with `GPU` fails when the renderer has no hardware ray tracing (`backend GPU needs hardware ray tracing ...; use AUTO or CPU`); `AUTO` falls back to the CPU instead. A GPU read that takes longer than `FlightForge.Lidar.GpuTimeout` (2 s) falls back to the CPU; see the [cvar reference](../development/cvars.md). `LidarScanResponse.backend` reports the backend that traced the scan, so compare it with the configured one to detect a fallback. The two can return different hits for the same scene, because the CPU traces simple collision and the GPU what is drawn.
 
 #### Lidar scan reuse \{#lidar-scan-reuse\}
 
