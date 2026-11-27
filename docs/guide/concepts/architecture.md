@@ -54,7 +54,7 @@ sequenceDiagram
     G-->>T: done
     T-->>C: frame: Response
   end
-  Note over G,R: cameras render on the render thread;<br/>a sensor read waits for its frame's GPU readback
+  Note over G,R: cameras render on the render thread,<br/>a sensor read waits for its frame's GPU readback
 ```
 
 Each connection has its own thread that receives a request, runs the handler and sends the reply. Mutating or nontrivial Unreal-object work is wrapped in an instruction, put on the owner's queue (the game mode's for world operations, the robot's for robot and sensor operations) and run by the game thread at its next tick. The connection thread waits for it. Deliberately supported reads such as world time and `get_state` (actor transforms and propeller angles) are read directly on connection threads instead.

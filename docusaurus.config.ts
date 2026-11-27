@@ -30,6 +30,9 @@ const config: Config = {
     locales: ['en'],
   },
 
+  // mermaid imports only `select` from sideEffect-free d3, so the bundler drops d3-transition's Selection patch
+  clientModules: ['./src/clientModules/d3Transition.ts'],
+
   themes: [
     '@docusaurus/theme-mermaid',
     [
