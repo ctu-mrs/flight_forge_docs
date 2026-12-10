@@ -104,4 +104,4 @@ The [ROS 2 node](../../clients/ros/install.md) is itself a client: it runs the m
 
 ## Versioning
 
-`GetInfo` returns the API version (`api_major`, `api_minor`) and the compiled schema. A client works with any simulator of the same major version; a newer minor only adds operations and fields. The current version is **1.8**. See [Versioning](../../api/versioning.md).
+`GetInfo` returns the API version (`api_major`, `api_minor`) and the compiled schema. A client works with any simulator of the same major version; a newer minor only adds operations and fields. The current version is **1.9**. See [Versioning](../../api/versioning.md).

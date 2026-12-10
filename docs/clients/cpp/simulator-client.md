@@ -117,7 +117,7 @@ Expected<wire::GetClassMapResponseT> GetClassMap();
 | `SwitchWorld` | A name from `ListWorlds`, a package path, or a short name that is unique ignoring case. An unknown name is refused. Returns once the new world ticks, as `SwitchWorldResult{package, removed_robots}`. Robots do not survive a switch: `removed_robots` lists the ids that went with the old world. |
 | `SetWeather` | `wire::Weather::SUNNY`, `CLOUDY`, `FOGGY`, `RAIN`, `RAIN_LIGHT`, `RAIN_THUNDERSTORM`, `SAND_DUST_CALM`, `SAND_DUST_STORM`, `SNOW`, `SNOW_BLIZZARDS`, `OVERCAST`. |
 | `SetDaytime` | `hour` 0 to 23, `minute` 0 to 59, else fails locally with `not a time of day`. `animate` unset keeps the level's day cycle; `true` runs it at the level's day length (Ultra Dynamic Sky only). |
-| `GetDaytime` | `DaytimeInfo{hour, animated, sky}`; `hour` is NaN on a world lit by its own lights until `SetDaytime`; `sky` is `ultra_dynamic_sky`, `sun_sky` or `lights`. |
+| `GetDaytime` | `DaytimeInfo{hour, animated, sky, weather}`; `hour` is NaN on a world lit by its own lights until `SetDaytime`; `sky` is `ultra_dynamic_sky`, `sun_sky` or `lights`. |
 | `GetViewportImage` | The main viewport, read after its next frame, as `ViewportImage{image, fov_deg}` (`fov_deg` horizontal). With a `robot_id` and a camera's `sensor_id`, the viewport first takes that camera's pose, field of view and image size (`view`: stereo eye, 0 left, or fisheye face) and keeps them until `ReleaseViewport`. `raw` selects uncompressed pixels over JPEG. |
 | `ReleaseViewport` | Gives the viewport its own view and window size back. See [`GetViewportImageRequest`](../../api/sim-ops.md#get_viewport_image). |
 | `SetGraphicsSettings` | `wire::GraphicsQuality::LOW`, `MEDIUM`, `HIGH`, `EPIC`, `CINEMATIC`. |

@@ -79,7 +79,7 @@ Sensor configurations and camera calibration are the generated `wire::...ConfigT
 | `ApiInfo` | `uint16_t major, minor`, `std::vector<uint8_t> schema` | `schema` is the simulator's compiled `flightforge.bfbs`. |
 | `TimeInfo` | `double wall_time`, `double sim_time`, `double time_dilation` | Seconds; dilation 1 is real time. |
 | `StepResult` | `double sim_time`, `uint64_t tick_count` | Returned by `Step`. |
-| `DaytimeInfo` | `double hour`, `bool animated`, `std::string sky` | `hour` is since midnight, NaN on a world lit by its own lights until `SetDaytime` is called. `sky` is `ultra_dynamic_sky`, `sun_sky` or `lights`. `animated` means the level advances the clock by itself, one per simulated second, and holds while paused. |
+| `DaytimeInfo` | `double hour`, `bool animated`, `std::string sky`, `wire::Weather weather` | `hour` is since midnight, NaN on a world lit by its own lights until `SetDaytime` is called. `sky` is `ultra_dynamic_sky`, `sun_sky` or `lights`. `animated` means the level advances the clock by itself, one per simulated second, and holds while paused. `weather` is the last `SetWeather`, `SUNNY` until then (API 1.9). |
 | `WorldInfo` | `std::string name, package, display_name` | One map the build can open; `name` is what `SwitchWorld` takes. |
 | `WorldList` | `std::vector<WorldInfo> worlds`, `std::string current`, `std::string loading` | `current` is the package of the world that has begun play, empty while none has; `loading` is the package a switch in progress is loading, else empty. |
 | `SwitchWorldResult` | `std::string package`, `std::vector<int> removed_robots` | Returned by `SwitchWorld`; robots do not survive a switch. |

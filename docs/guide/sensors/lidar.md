@@ -15,7 +15,7 @@ The lidar (`SensorType.LIDAR`, id 1) is a ray-cast sensor with two modes selecte
 - **Raster** (default): a spinning-lidar style grid of `vertical_rays` × `horizontal_rays` beams traced in one go, returned as an organised scan with `rows` and `cols`.
 - **Livox**: the non-repetitive rosette pattern of a Livox sensor, replayed along simulated time, returned as an unorganised point cloud. The id 3 of old clients (`LIDAR_LIVOX`) no longer exists; Livox is this sensor with `livox = true`.
 
-Rays are traced by one of two [backends](#backend). The CPU backend runs Unreal line traces on the visibility channel across all cores and hits collision geometry; the GPU backend ray-traces the visible scene. With the default `show_sensor_body = false`, the trace ignores the robot that carries the lidar. If a visible sensor body exists, only that housing is ignored and the rest of its own airframe can occlude beams. The scan is ideal: no range noise, dropout or beam divergence.
+Rays are traced by one of two [backends](#backend). The CPU backend runs Unreal line traces on the visibility channel across all cores and hits collision geometry; the GPU backend ray-traces the visible scene. With the default `show_sensor_body = false`, the trace ignores the robot that carries the lidar. If a visible sensor body exists, only that housing is ignored and the rest of its own airframe can occlude beams. The scan has no range noise or beam divergence of its own; the sim's [weather and sun](#weather-and-sun) act on the returns, on both backends, and are on by default.
 
 ## Configuration: `LidarConfig`
 
@@ -33,6 +33,7 @@ Read it with `get_lidar_config`, change fields, send it back with `set_lidar_con
 | `livox` | bool | false | Livox pattern instead of the raster grid. |
 | `livox_pattern` | | `mid360` | Pattern name, the stem of a file in the plugin's `Content/Lidar/`: `mid360` and `avia` ship. |
 | `backend` | `LidarBackend` | `AUTO` | `AUTO`, `CPU` or `GPU`; see [Backend](#backend). Since API 1.4. |
+| `environment` | `LidarEnvironment` | all effects on | Weather and sun on the returns; see [Weather and sun](#weather-and-sun). Since API 1.9. |
 | `show_beams` | bool | false | Draw the traces in the world (debugging; slows the scan). |
 | `show_sensor_body` | bool | false | Show a small puck mesh at the mount. |
 | `enable` | bool | | Stored and returned, but a scan is produced regardless. |
@@ -178,13 +179,99 @@ Livox and other presets come from `devices:`, see [Devices](./devices.md).
 </TabItem>
 </Tabs>
 
+## Weather and sun \{#weather-and-sun\}
+
+Since API 1.9 the returns respond to the sim's [weather](../worlds/weather-and-daytime.md#weather) and to the sun, on the CPU and the GPU backend. Both effects are on by default, like camera noise, and under clear conditions the scan is unchanged. `LidarConfig.environment` (`LidarEnvironment`) controls them:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `weather` | true | Extinction, near-field particle returns and extra range jitter from the sim's weather. |
+| `sun` | true | Solar background noise, glare, blinding and solar floaters. |
+| `seed` | 0 | Seed of the random draws. |
+| `visibility_m` | 0 | m; above 0 overrides the weather's visibility with this one, 0 takes it from the weather. |
+| `clutter_scale` | 1 | Multiplies the particle density; 0 removes the particle returns. |
+| `sun_scale` | 1 | Multiplies the sun's brightness; 0 removes the sun effects. |
+
+An absent `environment` means every effect on with these defaults. The sim knows its weather only after `set_weather`: a level that starts rainy reads as `SUNNY` until the first call.
+
+### Weather
+
+Each `Weather` value has a preset. The extinction coefficient α (1/m) comes from the visibility V (Koschmieder, α = 3.912 / V) or, for rain, from the rain rate R in mm/h (a fit at 905 nm, α = 0.365e-3 · R^0.63). A return at range r is kept with probability min(1, M)², where the link margin is
+
+```
+M = (range_m / r)² · exp(−2 α r) / (1 + N_bg)
+```
+
+with N_bg the sun's background noise. The first factor is the inverse-square falloff normalised to the maximum range and the second the two-way attenuation, so clear air with no sun leaves every return within range intact. On top of that, particles in the air produce false returns in front of the true surface: each ray gets a false return with an exponentially distributed distance of mean 1/`clutter` (per metre), kept if it falls within `clutter range` and before the true hit (rain drops, snow flakes, a dust wall). Returns also get extra Gaussian range jitter `σ`.
+
+| `Weather` | Visibility (m) | Rain (mm/h) | Clutter (1/m) | Clutter range (m) | σ (m) | Sun direct | Sun diffuse |
+|---|---|---|---|---|---|---|---|
+| `SUNNY` | | | 0 | | 0 | 1.0 | 1.0 |
+| `CLOUDY` | | | 0 | | 0 | 0.4 | 0.8 |
+| `FOGGY` | 150 | | 0.002 | 20 | 0.02 | 0.05 | 0.6 |
+| `RAIN` | | 10 | 0.001 | 12 | 0.02 | 0 | 0.35 |
+| `RAIN_LIGHT` | | 2.5 | 0.0003 | 10 | 0.01 | 0.15 | 0.55 |
+| `RAIN_THUNDERSTORM` | | 50 | 0.004 | 15 | 0.03 | 0 | 0.15 |
+| `SAND_DUST_CALM` | 2000 | | 0.0005 | 20 | 0.01 | 0.6 | 0.9 |
+| `SAND_DUST_STORM` | 50 | | 0.04 | 40 | 0.05 | 0 | 0.3 |
+| `SNOW` | 1000 | | 0.008 | 20 | 0.02 | 0.1 | 0.5 |
+| `SNOW_BLIZZARDS` | 150 | | 0.025 | 25 | 0.04 | 0 | 0.3 |
+| `OVERCAST` | | | 0 | | 0 | 0 | 0.4 |
+
+An empty cell is 0. The two sun columns scale the sun's direct disc and its diffuse sky light, so cloud and rain also quiet the sun effects below.
+
+### Sun
+
+- **Background noise.** The diffuse noise grows with the sun's elevation and the weather's diffuse factor. It enters the link margin above (N_bg), so a clear noon sky costs the far ~15 % of the range, and adds glare in a cone around the sun direction (about 8° wide, reaching 30°).
+- **Blinding.** Within about 2° of the sun, when its direct brightness after weather and shadow is at least 0.1, the rays return nothing.
+- **Solar floaters.** Random points on any ray (sky, horizon, ground, walls) appear in front of the true surface, at a rate that grows with the noise: about 0.1 % of the rays under a clear noon sun, more near the sun and on the horizon when the sun is low, capped at 30 %.
+- **Shade and night.** A sensor in the sun's shadow loses the direct term (glare, blinding); one under occluded sky loses the diffuse term. With neither, and at night, there are no floaters, so none indoors.
+
+### Labels
+
+Weather returns carry `intensity` and `class_id` 250 (when requested), solar floaters 251, both with `instance_id` 0. These ids are outside the [segmentation](./segmentation.md) classes, so a filter on them separates the artefacts from real hits. A return lost to attenuation, or blinded by the sun, becomes a NaN no-return with `-1` labels.
+
+### Cost
+
+About 1 to 2 ms per scan, 1.5 to 5 % of a scan, and nothing when every effect is zero (clear weather, no sun, or `weather` and `sun` both off).
+
+<Tabs groupId="client">
+<TabItem value="python" label="Python">
+
+```python
+from flightforge import Weather
+
+sim.set_weather(Weather.SNOW_BLIZZARDS)
+print(sim.weather())                                 # the last set_weather
+
+uav.set_lidar_environment(seed=7, clutter_scale=0.5)  # keeps weather and sun on
+uav.set_lidar_environment(weather=False, sun=False)   # the ideal scan
+uav.set_lidar_environment(visibility_m=300.0)         # fixed visibility whatever the weather
+```
+
+</TabItem>
+<TabItem value="cpp" label="C++">
+
+```cpp
+auto config = uav.GetLidarConfig(*lidar);
+config->environment = std::make_unique<wire::LidarEnvironmentT>();
+config->environment->weather       = true;
+config->environment->visibility_m  = 300.0;
+uav.SetLidarConfig(*config, *lidar);
+
+const auto day = sim.GetDaytime();   // day->weather: the last SetWeather
+```
+
+</TabItem>
+</Tabs>
+
 ## Performance
 
 On the CPU backend the raster lidar traces `horizontal_rays × vertical_rays` rays per scan across all CPU cores, on the game thread's task workers: the default 2048 × 128 = 262,144 rays costs about 6 to 25 ms per scan depending on the world (see [Performance](../performance.md)). Cost scales with the ray count. Choose a grid and `frequency` that match what you consume; a 128 × 64 grid traces 32 times fewer rays. Setting `intensity` or `labels` adds a material lookup per hit and a tagger lookup per point.
 
 ## Limitations
 
-- Ideal geometry: no noise, dropout, multi-return, reflectivity or weather in the plugin itself (the ROS node can add range noise).
+- Ideal geometry apart from the [weather and sun](#weather-and-sun) effects: no multi-return, reflectivity or beam divergence (the ROS node can add range noise).
 - The CPU backend hits collision geometry on the visibility channel: a mesh without collision is invisible to it even though it renders. The GPU backend sees what renders.
 - A raster scan is an instant snapshot, not a rotating sweep.
 - `intensity` is a material class, not a return strength.

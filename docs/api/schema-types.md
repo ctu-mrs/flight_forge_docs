@@ -302,7 +302,7 @@ The per-type configs have their fields documented with the op that sets them:
 | `StereoCameraConfig` | [`set_stereo_camera_config`](./sensor-ops.md#set_stereo_camera_config) |
 | `FisheyeCameraConfig` | [`set_fisheye_camera_config`](./sensor-ops.md#set_fisheye_camera_config) |
 | `EventCameraConfig` | [`set_event_camera_config`](./sensor-ops.md#set_event_camera_config) |
-| `LidarConfig` (Livox is `livox`, `livox_pattern`) | [`set_lidar_config`](./sensor-ops.md#set_lidar_config) |
+| `LidarConfig` (Livox is `livox`, `livox_pattern`; weather and sun in `environment`, 1.9) | [`set_lidar_config`](./sensor-ops.md#set_lidar_config) |
 
 ### LidarBackend
 

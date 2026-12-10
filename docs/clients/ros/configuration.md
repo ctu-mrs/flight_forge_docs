@@ -235,6 +235,9 @@ The camera uses simulated time. See [Event camera](../../guide/sensors/event-cam
 | `beam_length` | 20.0 | Maximum range, m |
 | `offset` | `{x: 0, y: 0, z: 0.25}` | m |
 | `rotation` | all 0 | degrees |
+| `environment/weather`, `environment/sun` | `true`, `true` | The simulator's weather and sun on the returns; needs API 1.9. See [Weather and sun](../../guide/sensors/lidar.md#weather-and-sun) |
+| `environment/seed`, `environment/visibility_m` | 0, 0.0 | Random seed; fixed visibility in m, 0 takes it from the weather |
+| `environment/clutter_scale`, `environment/sun_scale` | 1.0, 1.0 | Scale the particle density and the sun's brightness |
 | `noise/enabled` | `true` | Perturb each return along its ray |
 | `noise/std_at_1m` | 0.01 | m |
 | `noise/std_slope` | 0.2 | Dimensionless |

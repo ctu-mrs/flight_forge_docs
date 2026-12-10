@@ -201,6 +201,20 @@ Addressing: sensor. Reply: none. Field `config` (`LidarConfig`).
 | `livox_pattern` | `string` | | name of a `Content/Lidar/<name>.ffpat` pattern, without extension; empty for none |
 | `show_sensor_body` | `bool` | | show the sensor's mesh |
 | `backend` | `LidarBackend` | `AUTO` | which tracer scans; see [`LidarBackend`](#lidar-backend). Added in API 1.4 |
+| `environment` | `LidarEnvironment` | all on | weather and sun on the returns; absent means every effect on with the defaults below. Added in API 1.9 |
+
+`LidarEnvironment` (see [Weather and sun](../guide/sensors/lidar.md#weather-and-sun)):
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `weather` | `bool` | `true` | extinction, particle returns and range jitter from the sim's weather |
+| `sun` | `bool` | `true` | solar background, glare, blinding and floaters |
+| `seed` | `uint` | 0 | seed of the random draws |
+| `visibility_m` | `double` | 0 | m; 0 takes the visibility from the sim's weather |
+| `clutter_scale` | `double` | 1 | multiplies the particle density |
+| `sun_scale` | `double` | 1 | multiplies the sun's brightness |
+
+Weather returns carry `class_id` and `intensity` 250, solar floaters 251, `instance_id` 0.
 
 Errors: `N x M rays is not a valid lidar grid`; `range X m must be positive`. Validation accepts singleton dimensions, but meaningful raster scans require at least 2 rays per dimension because angular steps divide by `rays - 1`. An unknown `livox_pattern` is not rejected: it logs an error and later scans succeed with zero points. See [Lidar](../guide/sensors/lidar.md).
 

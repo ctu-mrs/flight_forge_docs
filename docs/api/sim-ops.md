@@ -205,6 +205,7 @@ Addressing: sim. No fields. Reply: `GetDaytimeResponse`. Added in API 1.2.
 | `hour` | `double` | hours since midnight, 0 to 24. `NaN` on a world lit by its own lights until `set_daytime` has been called |
 | `animated` | `bool` | whether the clock is advancing |
 | `sky` | `string` | the system that answered: `ultra_dynamic_sky`, `sun_sky` or `lights` |
+| `weather` | `Weather` | the last `set_weather`, `SUNNY` until then, so a level that starts rainy reads `SUNNY` until the first call. Added in API 1.9 |
 
 Refused like `set_daytime` on a world without a sky.
 

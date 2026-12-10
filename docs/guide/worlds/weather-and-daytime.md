@@ -54,6 +54,8 @@ How the `lights` fallback works:
 | `SNOW_BLIZZARDS` | 9 | `Snow_Blizzard` |
 | `OVERCAST` | 10 | `Overcast` |
 
+The lidar reacts to the weather and the sun too: see [Lidar, weather and sun](../sensors/lidar.md#weather-and-sun).
+
 Animated weather effects such as rain and lightning run on simulated time. They slow down under time dilation and freeze while [lockstep](../concepts/time-and-lockstep.md) holds the world paused.
 
 ## Time of day
@@ -81,6 +83,7 @@ The simulator applies `animate` first. If that is refused, the clock is not set 
 | `hour` | double | Hours since midnight, 0–24. In a `lights` world it is NaN until the first `set_daytime`. |
 | `animated` | bool | Whether the sky's day cycle is running. Always false outside Ultra Dynamic Sky. |
 | `sky` | string | `ultra_dynamic_sky`, `sun_sky` or `lights` |
+| `weather` | `Weather` | The last `set_weather`, `SUNNY` until then (since 1.9). A level that starts rainy still reports `SUNNY` until the first call. |
 
 An animated clock advances with **simulated** time. It follows time dilation and holds still while the world is paused, including between lockstep steps, so a run replayed in lockstep sees the same sky at the same simulated time.
 
@@ -98,7 +101,7 @@ sim.set_daytime(18, 30)                # 18:30, the level's cycle untouched
 sim.set_daytime(10, 0, animate=True)   # start the day cycle from 10:00
 
 hour, animated, sky = sim.daytime()
-print(f"{hour:.2f} h, animated={animated}, sky={sky}")
+print(f"{hour:.2f} h, animated={animated}, sky={sky}, weather={sim.weather()}")
 
 try:
     sim.set_weather("snow")

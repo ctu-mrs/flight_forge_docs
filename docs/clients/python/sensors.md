@@ -168,6 +168,8 @@ world = scan.in_ground()               # (N, 3) float64, ground frame
 
 `set_lidar_config(backend=...)` picks the backend, a `LidarBackend` value: `AUTO` (GPU when the renderer has hardware ray tracing, else CPU), `CPU` (traces simple collision) or `GPU` (ray traces visible geometry). See [`SetLidarConfigRequest`](../../api/sensor-ops.md#set_lidar_config).
 
+`robot.set_lidar_environment(weather=True, sun=True, seed=0, visibility_m=0.0, clutter_scale=1.0, sun_scale=1.0, sensor_id=-1)` sets the weather and sun effects (API 1.9, on by default). Weather points carry class 250 and solar floaters 251. See [Weather and sun](../../guide/sensors/lidar.md#weather-and-sun).
+
 A raster lidar traces at its configured `frequency`; a read sooner than one period after the previous scan
 returns that scan again with its own stamp and pose. `frequency` 0 scans on every read. See
 [Lidar](../../guide/sensors/lidar.md).

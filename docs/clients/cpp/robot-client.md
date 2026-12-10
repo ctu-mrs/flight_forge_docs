@@ -140,7 +140,7 @@ if (auto config = robot.GetRgbCameraConfig(); config) {
 }
 ```
 
-`wire::LidarConfigT::backend` is a `wire::LidarBackend`: `AUTO` (0, GPU when the renderer has hardware ray tracing, else CPU), `CPU` (1, traces simple collision) or `GPU` (2, ray traces visible geometry). `GetLidarScan` reports the backend that traced the scan. See [`SetLidarConfigRequest`](../../api/sensor-ops.md#set_lidar_config).
+`wire::LidarConfigT::backend` is a `wire::LidarBackend`: `AUTO` (0, GPU when the renderer has hardware ray tracing, else CPU), `CPU` (1, traces simple collision) or `GPU` (2, ray traces visible geometry). `GetLidarScan` reports the backend that traced the scan. See [`SetLidarConfigRequest`](../../api/sensor-ops.md#set_lidar_config). `wire::LidarConfigT::environment` (a `std::unique_ptr<wire::LidarEnvironmentT>`, API 1.9) sets the weather and sun effects; see [Weather and sun](../../guide/sensors/lidar.md#weather-and-sun).
 
 Nested tables (`mount`, `encoding`, `intrinsics`, ...) are `std::unique_ptr`s; build poses with
 `std::make_unique<wire::Pose>(ToWire(pose))` from `wire_convert.h`.
