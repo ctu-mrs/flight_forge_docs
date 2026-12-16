@@ -52,6 +52,8 @@ A name that is neither a packed frame nor a model on disk falls back to the `x50
 
 `SpawnRobotRequest` takes a `name`, a `pose` in the ground frame and an optional `label` (your own instance name, e.g. `uav1`), and returns the new `robot_id`. Ids count up from 0 for the lifetime of the simulator process and are never reused, including after a world switch; always use the returned id rather than predicting it.
 
+Propellers are bright yellow by default. `propeller_color` on spawn (Python `spawn_robot(..., propeller_color=(r, g, b))`, C++ the last `SpawnRobot` argument) or `set_propeller_color(r, g, b)` / `SetPropellerColor(r, g, b)` later recolours every propeller of a robot with linear RGB in 0 to 1 (since API 1.10).
+
 The spawn pose is adjusted so the robot does not start inside the world: a pose below the landscape is lifted to 1 m above the terrain, and a robot whose airframe would intersect the surface below its base link is raised until it rests on it.
 
 <Tabs groupId="client">

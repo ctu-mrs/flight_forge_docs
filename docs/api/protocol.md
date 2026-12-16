@@ -149,6 +149,7 @@ The union tags are the order of members in `flightforge.fbs`; they never change 
 | 21 | `RemoveSpawnedObjectRequest` | 45 | `ListDevicesRequest` | 68 | `GetDaytimeRequest` |
 | 22 | `MoveSpawnedObjectRequest` | 46 | `GetCameraInfoRequest` | 69 | `GetViewportImageRequest` |
 | 23 | `ListSpawnedObjectsRequest` | | | 70 | `ListWorldsRequest` |
+| | | | | 71 | `SetPropellerColorRequest` |
 
 </details>
 

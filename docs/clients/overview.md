@@ -36,7 +36,7 @@ followed by a `Request` or `Response` table. A request names its robot with `rob
 own thread, so several clients, or one client with several connections, can run side by side against one
 simulator.
 
-Python checks the API major while constructing `Simulator` and raises on a mismatch. C++ exposes `GetInfo()` and `SimulatorClient::kApiMajor`, but the application must compare them itself, as the quickstarts and `debug_game_mode_cli` demonstrate. The ROS node checks the major at startup. The current clients speak API 1.9 (see [Versioning](../api/versioning.md)).
+Python checks the API major while constructing `Simulator` and raises on a mismatch. C++ exposes `GetInfo()` and `SimulatorClient::kApiMajor`, but the application must compare them itself, as the quickstarts and `debug_game_mode_cli` demonstrate. The ROS node checks the major at startup. The current clients speak API 1.10 (see [Versioning](../api/versioning.md)).
 
 ## Conventions shared by every client
 

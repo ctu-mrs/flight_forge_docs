@@ -116,6 +116,7 @@ Addressing: sim. Reply: `SpawnRobotResponse`.
 | `description_yaml` | `string` | empty | an inline robot description; see [Robot description](./robot-description.md) |
 | `pose` | `Pose` | ground frame, m | initial base pose; absent means identity at the frame origin |
 | `label` | `string` | empty | the client's name for the instance, e.g. `uav1`; may be empty and is not required to be unique |
+| `propeller_color` | `Vec3f` | yellow, (1.0, 0.6, 0.0) | linear RGB, 0 to 1, for every propeller of the robot; absent means the default. Same as [`set_propeller_color`](./robot-ops.md#set_propeller_color). Added in API 1.10 |
 
 | Response field | Type | Meaning |
 |---|---|---|

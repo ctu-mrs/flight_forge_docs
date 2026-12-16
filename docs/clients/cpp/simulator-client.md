@@ -203,7 +203,8 @@ large ones. See [World queries](../../guide/worlds/world-queries.md).
 ## Robots
 
 ```cpp
-Expected<int>                    SpawnRobot(const std::string& name, const Pose& pose, const std::string& label = "");
+Expected<int>                    SpawnRobot(const std::string& name, const Pose& pose, const std::string& label = "",
+                                                  const std::optional<std::array<float, 3>>& propeller_color = std::nullopt);
 Expected<std::vector<RobotInfo>> ListRobots();
 Status                           RemoveRobot(int robot_id);
 
@@ -213,7 +214,7 @@ Expected<std::vector<SetStateResult>> SetStates(const std::vector<std::pair<int,
 
 | Call | Notes |
 |---|---|
-| `SpawnRobot` | `name` is a shipped frame (`UavFrameType::KnownNames()`: `x500`, `t650`, `a300`, `robofly`, `wing`, `wing_2`, `gimbal`, `empty`, `drone10`, `drone20`) or an external `.glb`/`.gltf` model name. `label` names the instance. Returns the robot id. Inline `description_yaml` is reserved in the wire but not exposed by this C++ method and is rejected by the current simulator. |
+| `SpawnRobot` | `name` is a shipped frame (`UavFrameType::KnownNames()`: `x500`, `t650`, `a300`, `robofly`, `wing`, `wing_2`, `gimbal`, `empty`, `drone10`, `drone20`) or an external `.glb`/`.gltf` model name. `label` names the instance. `propeller_color` is linear RGB, 0 to 1; empty keeps the default yellow (API 1.10). Returns the robot id. Inline `description_yaml` is reserved in the wire but not exposed by this C++ method and is rejected by the current simulator. |
 | `ListRobots` | `RobotInfo{id, name, kind, label}`. |
 | `SetStates` | Many robots in one message, as `(robot_id, RobotState)` pairs. The result is empty unless `wait_applied`. |
 

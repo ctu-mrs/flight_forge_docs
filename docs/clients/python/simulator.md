@@ -163,7 +163,7 @@ heights = sim.surface_height(np.array([[0.0, 0.0], [10.0, 5.0]]))   # ground und
 
 | Method | Returns | Notes |
 |---|---|---|
-| `spawn_robot(position=(0.0, 0.0, 2.0), name="x500", *, orientation=None, label="", description_yaml="", own_connection=False)` | `Robot` | `position` is a `Pose`, or a point with an optional quaternion. `name` is a shipped frame (see `flightforge.ROBOT_NAMES`) or an external `.glb`/`.gltf` model name. The `description_yaml` argument exists, but the current simulator rejects a nonempty value. `label` names the instance, e.g. `"uav1"`. |
+| `spawn_robot(position=(0.0, 0.0, 2.0), name="x500", *, orientation=None, label="", propeller_color=None, description_yaml="", own_connection=False)` | `Robot` | `position` is a `Pose`, or a point with an optional quaternion. `name` is a shipped frame (see `flightforge.ROBOT_NAMES`) or an external `.glb`/`.gltf` model name. The `description_yaml` argument exists, but the current simulator rejects a nonempty value. `label` names the instance, e.g. `"uav1"`. `propeller_color` is a 3-sequence of linear RGB, 0 to 1; `None` keeps the default yellow (API 1.10). |
 | `robot(robot_id, own_connection=False)` | `Robot` | A handle for a robot that already exists. |
 | `robots()` | `list[RobotInfo]` | `RobotInfo(id, name, kind, label)`; `kind` is a `RobotKind`. |
 | `remove_robot(robot)` | `None` | A `Robot` or a robot id. |

@@ -3,7 +3,7 @@ title: Versioning and changelog
 sidebar_position: 2
 ---
 
-The wire API has a version `major.minor`, reported by the simulator and checked by clients. The current version is **1.9**. This page explains how to read it, which compatibility promises the schema keeps, and what changed in each minor since 1.0.
+The wire API has a version `major.minor`, reported by the simulator and checked by clients. The current version is **1.10**. This page explains how to read it, which compatibility promises the schema keeps, and what changed in each minor since 1.0.
 
 ## Reading the version
 
@@ -25,7 +25,7 @@ Within one major version:
 
 - **Union members are append-only.** `RequestBody` and `ResponseBody` never reorder, remove or insert members, so the tag of an op never changes. An op that is removed keeps its slot as a `Retired...` table, which the simulator refuses (1.5). See the [tag tables](./protocol.md#union-tags).
 - **Enum values are stable.** Values are only appended; ids that were retired stay unused (`SensorType` 3 and 4).
-- **Fields are added in minors** (`clear` in 1.1, `animate` in 1.2, `backend` in 1.4, `robot_ids` in 1.8, `environment` in 1.9). FlatBuffers readers ignore fields they do not know, and a writer that omits a new field gets its default.
+- **Fields are added in minors** (`clear` in 1.1, `animate` in 1.2, `backend` in 1.4, `robot_ids` in 1.8, `environment` in 1.9, `propeller_color` in 1.10). FlatBuffers readers ignore fields they do not know, and a writer that omits a new field gets its default.
 - **A default can change in a minor**; such changes are listed in the changelog (`capture_rate` in 1.3, the lens effect fields in 1.6, the lidar environment effects in 1.9). Write a field explicitly if your code depends on its value.
 - **Error messages are not part of the contract**, with one exception: `has no sky system` ([Errors](./protocol.md#errors)).
 
@@ -38,6 +38,11 @@ What this means for a client built against minor N:
 The version of the C++ and Python clients and of the ROS node is independent of the wire version; see [Clients](../clients/overview.md).
 
 ## Changelog
+
+### 1.10
+
+- New op [`set_propeller_color`](./robot-ops.md#set_propeller_color) (`SetPropellerColorRequest`, tag 71): linear RGB for every propeller of a robot. `SpawnRobotRequest` gains `propeller_color`. See [`spawn_robot`](./sim-ops.md#spawn_robot).
+- **Propellers are now bright yellow by default** (linear 1.0, 0.6, 0.0) instead of black. They stand out against the ground but much less against a bright sky (see [`set_propeller_color`](./robot-ops.md#set_propeller_color)). Set a colour explicitly if your images depend on the old look. Segmentation ids are unchanged.
 
 ### 1.9
 

@@ -65,4 +65,4 @@ The underlying framing helpers `encode_frame_header(length, flags=0)` and `finis
 
 A `dict` assigned to a nested message updates its fields; it does not replace the nested table. See [Robots: sensor configs](robots.md#sensor-configs).
 
-`flightforge.__version__` is the Python package version (`"1.0.0"` currently). `Simulator.api_version` is the simulator's separately maintained wire version, currently 1.9. `EventBatch.unpack(xyp, t_us, base_stamp, stamp, dropped, width, height)` constructs an unpacked event batch from its packed representation; see [Reading sensors](sensors.md#event-camera).
+`flightforge.__version__` is the Python package version (`"1.0.0"` currently). `Simulator.api_version` is the simulator's separately maintained wire version, currently 1.10. `EventBatch.unpack(xyp, t_us, base_stamp, stamp, dropped, width, height)` constructs an unpacked event batch from its packed representation; see [Reading sensors](sensors.md#event-camera).

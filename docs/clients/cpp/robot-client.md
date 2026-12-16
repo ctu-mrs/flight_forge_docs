@@ -60,6 +60,7 @@ Expected<CollisionState>                GetCollision(bool clear = false);
 
 Expected<bool> GetMoveLineVisible();
 Status         SetMoveLineVisible(bool visible);
+Status         SetPropellerColor(float r, float g, float b);
 ```
 
 | Call | Notes |
@@ -72,6 +73,7 @@ Status         SetMoveLineVisible(bool visible);
 | `SetJointVelocities` | rad/s per revolute joint or m/s per prismatic joint, in `GetDescription().joint_names` order; empty restores the default (propeller) spin. Current built-in multirotors use revolute joints. |
 | `SetTrajectory` | The base follows the samples (`t` in simulated s, ascending), interpolated each tick, and holds the last; empty releases it. |
 | `GetDescription` | `name`, `kind`, `segmentation_class`, `links`, `joint_names`, `mounts`, `yaml`. See [Robot description](../../api/robot-description.md). |
+| `SetPropellerColor` | Linear RGB, 0 to 1, for every propeller of the robot; default is yellow (1.0, 0.6, 0.0). API 1.10. |
 | `GetCollision` | `CollisionState{collided, impact_point}`; `clear = true` makes the next read report only collisions after this one. |
 
 ```cpp

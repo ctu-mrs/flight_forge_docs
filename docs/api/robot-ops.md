@@ -201,3 +201,13 @@ Addressing: robot. No fields. Reply: `GetMoveLineVisibleResponse` with `visible`
 ### SetMoveLineVisibleRequest \{#set_move_line_visible\}
 
 Addressing: robot. Reply: none. Field `visible` (`bool`). When on, the robot draws a persistent green debug line in the world along the path of every `set_state` or `set_states` update that moves its base.
+
+### SetPropellerColorRequest \{#set_propeller_color\}
+
+Addressing: robot. Reply: none. Runs on the game thread, so it replies after the next tick. Since API 1.10.
+
+| Request field | Type | Default | Meaning |
+|---|---|---|---|
+| `color` | `Vec3f` | required | linear RGB, 0 to 1, applied to every propeller of the robot: the frame's own and those of an external model. Negative components are clamped to 0 |
+
+The colour is kept across frame and model changes. The default is bright yellow, linear (1.0, 0.6, 0.0); propellers were black before 1.10. Contrast depends on the background: against the ground, seen from above, yellow blades give an event camera far more events than black ones, but seen from below against a bright sky they almost vanish, so a robot filmed from below may want a dark colour. Segmentation class and instance ids are unchanged. Errors: `set_propeller_color needs a color`.

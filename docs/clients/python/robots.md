@@ -120,6 +120,7 @@ A trajectory is the way to drive smooth motion through a lockstep step; see
 | `crashed()` | `bool` | `collision().collided`. |
 | `move_line_visible()` | `bool` | |
 | `set_move_line_visible(visible)` | `None` | |
+| `set_propeller_color(r, g, b)` | `None` | Linear RGB, 0 to 1, for every propeller of the robot; kept across frame changes. Default is yellow `(1.0, 0.6, 0.0)`. API 1.10. |
 
 ## Sensors and devices
 
